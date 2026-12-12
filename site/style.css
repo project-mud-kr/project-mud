@@ -85,6 +85,7 @@ input, button, select {
 }
 #rows { width: 8rem; }
 button { background: var(--tint); color: var(--accent); font-weight: 650; cursor: pointer; }
+button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
 button:disabled { color: var(--muted); background: var(--page); cursor: default; }
 #language { background: var(--panel); font-size: .9rem; }
 a { color: var(--accent); }

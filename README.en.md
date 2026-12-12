@@ -62,7 +62,7 @@ The charts below are drawn from the measurements in `results/`. Run `python scri
 
 <img src="docs/img/effect-profit.en.svg" alt="Line chart: as the share of fake records grows from 0% to 99%, the thief's average profit falls, and it drops below zero at about 68% fake." width="720">
 
-The more fake records, the lower the thief's average profit. In this model the average profit falls below zero once about 68% of the records are fake. The amounts are made-up units from a model with assumptions, not market prices.
+The more fake records, the lower the thief's average profit. In this model the average profit falls below zero once about 68% of the records are fake. The amounts are made-up units from a model with assumptions, not market prices. The formula and the assumed values behind this number are worked through by hand in [the method notes](docs/METHOD.md) (Korean).
 
 <img src="docs/img/effect-probability.en.svg" alt="Line chart: the chance that the thief makes a profit falls from almost 100% to 0% as the share of fake records grows." width="720">
 

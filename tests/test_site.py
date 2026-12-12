@@ -108,6 +108,43 @@ def test_sample_field_choices():
     assert all(attrs.get('data-en') for _, attrs in choices)
 
 
+def test_keymix_demo():
+    page = Page()
+    page.feed((SITE / 'index.html').read_text(encoding='utf-8'))
+    ids = {attrs.get('id'): attrs for _, attrs in page.tags if 'id' in attrs}
+    for number in (1, 2, 3):
+        button = ids[f'keymix-{number}']
+        assert button['data-en'] == f'Key {number}' and button['aria-pressed'] == 'false'
+    assert 'disabled' in ids['keymix-answer'] and 'hidden' in ids['keymix-table']
+    assert ids['keymix-answer']['data-en'] == 'Reveal answer'
+
+    node = which('node')
+    if node is None:
+        pytest.skip('Node.js가 없어 웹 암호화 확인이 필요합니다.')
+    script = r"""
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+globalThis.crypto ??= webcrypto;
+globalThis.fetch = () => { throw new Error('키 체험은 네트워크를 사용하지 않습니다.'); };
+const code = readFileSync('site/app.js').toString('base64');
+const {makeKeymixDemo, makeGenerator} = await import('data:text/javascript;base64,' + code);
+const tables = JSON.parse(readFileSync('site/tables.json', 'utf8'));
+const demo = await makeKeymixDemo(makeGenerator(tables));
+assert.equal(demo.records.length, 30);
+assert.ok(demo.records.every(({tag}) => /^[0-9a-f]{32}$/.test(tag)));
+const rosters = await Promise.all([0, 1, 2].map(key => demo.open(key)));
+assert.deepEqual(rosters.map(rows => rows.length), [10, 10, 10]);
+assert.equal(new Set(rosters.flat()).size, 30);
+assert.ok(demo.answer >= 1 && demo.answer <= 3);
+const selected = demo.records.find(record => rosters[0].includes(record.row));
+selected.row[0] += ' 편집';
+assert.equal((await demo.open(0)).length, 9);
+assert.equal((await demo.open(1)).length, 10);
+"""
+    subprocess.run([node, '--input-type=module', '-e', script], cwd=ROOT, check=True, timeout=30)
+
+
 def test_browser_samples_and_cli_decoy_compatibility():
     node = which('node')
     if node is None:

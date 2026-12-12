@@ -164,6 +164,40 @@ export function recordsCsv(rows, profile) {
 
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 const sha256 = value => crypto.subtle.digest('SHA-256', encoder.encode(value));
+
+async function keymixTag(key, row) {
+  const fields = [...COLUMNS, ...row].map(value => encoder.encode(value));
+  const packed = new Uint8Array(fields.reduce((size, value) => size + 4 + value.length, 0));
+  const lengths = new DataView(packed.buffer);
+  let offset = 0;
+  for (const field of fields) {
+    lengths.setUint32(offset, field.length);
+    packed.set(field, offset + 4);
+    offset += 4 + field.length;
+  }
+  return hex(new Uint8Array(await crypto.subtle.sign('HMAC', key, packed), 0, 16));
+}
+
+export async function makeKeymixDemo(makeRow) {
+  const keys = await Promise.all(Array.from({length: 3}, () => crypto.subtle.importKey(
+    'raw', crypto.getRandomValues(new Uint8Array(32)), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign'],
+  )));
+  const sample = await generateRows(makeRow, 30);
+  const records = await Promise.all(sample.map(async (row, index) => (
+    {row, tag: await keymixTag(keys[Math.floor(index / 10)], row)}
+  )));
+  for (let i = records.length - 1; i > 0; i--) {
+    const j = integer(i + 1);
+    [records[i], records[j]] = [records[j], records[i]];
+  }
+  return {
+    records, answer: integer(keys.length) + 1,
+    async open(index) {
+      const tags = await Promise.all(records.map(({row}) => keymixTag(keys[index], row)));
+      return records.flatMap(({row, tag}, i) => tags[i] === tag ? [row] : []);
+    },
+  };
+}
 const hashHex = async value => hex(await sha256(value));
 
 const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -495,6 +529,14 @@ export async function compareCsv(ledgerText, csv) {
 
 const messages = {
   preparing: ['샘플을 만드는 중입니다.', 'Preparing the sample…'],
+  keymixOpened: [
+    (key, count) => `키 ${key} · ${count}행`,
+    (key, count) => `Key ${key} · ${count} rows`,
+  ],
+  keymixAnswer: [
+    key => `키 ${key}이(가) 진짜 역할을 맡았습니다. 세 명단은 모두 합성 기록입니다.`,
+    key => `Key ${key} was assigned the real role. All three lists contain synthetic records.`,
+  ],
   downloading: ['CSV를 만드는 중입니다.', 'Preparing the CSV…'],
   downloaded: ['CSV 내려받기를 시작했습니다.', 'CSV download started.'],
   planting: ['미끼를 섞는 중입니다.', 'Mixing in decoys…'],
@@ -557,6 +599,8 @@ function startPage() {
   const originFile = element('origin-file');
   const ledgerFile = element('ledger-file');
   const csvFile = element('csv-file');
+  const keyButtons = [1, 2, 3].map(number => element(`keymix-${number}`));
+  const keyAnswer = element('keymix-answer');
   const translated = Array.from(document.querySelectorAll('[data-en]'), node => [node, node.textContent]);
   const personalOnly = document.querySelectorAll('[data-personal]');
   const profileOnly = document.querySelectorAll('[data-profile]');
@@ -567,6 +611,8 @@ function startPage() {
   let makeRow;
   let baseRows = [];
   let planted;
+  let keyDemo;
+  let openedKey;
   let busy = false;
   const personal = () => field.value === 'personal';
 
@@ -599,6 +645,8 @@ function startPage() {
     element('decoy-csv').disabled = element('ledger').disabled = busy || !planted || !consent.checked;
     element('compare-button').disabled = busy || !personal();
     originFile.disabled = ledgerFile.disabled = csvFile.disabled = busy || !personal();
+    for (const button of keyButtons) button.disabled = busy || !generators.has('personal');
+    keyAnswer.disabled = busy || openedKey === undefined;
   }
 
   function renderProfileColumns() {
@@ -696,6 +744,26 @@ function startPage() {
   }
 
   element('sample-button').addEventListener('click', newSample);
+  keyButtons.forEach((button, index) => button.addEventListener('click', () => {
+    void run('keymix', 'preparing', async () => {
+      keyDemo ??= await makeKeymixDemo(generators.get('personal').makeRow);
+      const rows = await keyDemo.open(index);
+      element('keymix-body').replaceChildren(...rows.map(row => {
+        const tr = document.createElement('tr');
+        for (const value of [row[NAME], `${row[5]} ${row[6]}`, row[PHONE].replace(/-\d+-/, '-****-')]) {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          tr.append(cell);
+        }
+        return tr;
+      }));
+      openedKey = index;
+      keyButtons.forEach((key, number) => key.setAttribute('aria-pressed', String(number === index)));
+      element('keymix-table').hidden = false;
+      setStatus('keymix', 'keymixOpened', index + 1, rows.length);
+    });
+  }));
+  keyAnswer.addEventListener('click', () => setStatus('keymix-answer', 'keymixAnswer', keyDemo.answer));
   field.addEventListener('change', () => {
     for (const node of personalOnly) node.hidden = !personal();
     for (const node of profileOnly) node.hidden = personal();

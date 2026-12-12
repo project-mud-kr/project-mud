@@ -145,6 +145,25 @@
       <p data-personal id="compare-status" class="status" role="status"></p>
     </section>
 
+    <section class="panel" aria-labelledby="keymix-heading">
+      <h2 id="keymix-heading" data-en="Try a key">키를 넣어 보기</h2>
+      <p data-en="This sample mixes 30 synthetic records. Each key opens 10 records by checking a mark on each row. Which key opens the list assigned the real role?">이 샘플에는 합성 기록 30행이 섞여 있습니다. 키마다 행의 표식을 대조해 10행을 엽니다. 어느 키가 진짜 역할을 맡은 명단을 열까요?</p>
+      <div class="actions">
+        <button type="button" id="keymix-1" aria-pressed="false" data-en="Key 1" disabled>키 1</button>
+        <button type="button" id="keymix-2" aria-pressed="false" data-en="Key 2" disabled>키 2</button>
+        <button type="button" id="keymix-3" aria-pressed="false" data-en="Key 3" disabled>키 3</button>
+        <button type="button" id="keymix-answer" data-en="Reveal answer" disabled>정답 보기</button>
+      </div>
+      <p id="keymix-status" class="status" role="status"></p>
+      <p id="keymix-answer-status" class="status" role="status"></p>
+      <div id="keymix-table" class="table-wrap" role="region" aria-labelledby="keymix-heading" tabindex="0" hidden>
+        <table>
+          <thead><tr><th scope="col" data-en="Name">이름</th><th scope="col" data-en="Region">지역</th><th scope="col" data-en="Phone">전화</th></tr></thead>
+          <tbody id="keymix-body"></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="panel" aria-labelledby="origin-heading" data-personal>
       <h2 id="origin-heading" data-en="Check the source of personal data">개인정보 출처 확인</h2>
       <p data-en="Choose a personal-data CSV from this tool to see how many rows carry its public mark. The check needs at least 20 distinct rows to identify the source.">이 도구의 개인정보 CSV를 고르면 출처 표식이 맞는 행을 셉니다. 출처를 판정하려면 서로 다른 행이 20개 이상 필요합니다.</p>

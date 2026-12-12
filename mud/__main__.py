@@ -12,7 +12,7 @@ def _dataset_name(value):
 
 
 # 자체 명령 체계를 가진 모듈은 첫 단어로 골라 나머지를 그대로 넘긴다.
-_MODULE_COMMANDS = {'honeytoken': 'honeytoken', 'notices': 'collector', 'health': 'health', 'canary': 'canary'}
+_MODULE_COMMANDS = {'honeytoken': 'honeytoken', 'notices': 'collector', 'health': 'health', 'canary': 'canary', 'keymix': 'keymix'}
 
 
 def main(argv=None):
@@ -23,7 +23,7 @@ def main(argv=None):
         return import_module(f'.{_MODULE_COMMANDS[argv[0]]}', __package__).main(argv[1:]) or 0
 
     parser = argparse.ArgumentParser(description='한국형 합성 데이터 연구 도구',
-                                     epilog='추가 명령: honeytoken, notices(공지 수집), health(상태 확인), canary(미끼 기록)')
+                                     epilog='추가 명령: honeytoken, notices(공지 수집), health(상태 확인), canary(미끼 기록), keymix(키 묶음)')
     commands = parser.add_subparsers(dest='command', required=True)
 
     gen = commands.add_parser('generate', help='합성 데이터 생성 또는 재개')
