@@ -78,6 +78,7 @@ section + section { margin-top: 1.65rem; }
 .swatch.stroke.alternate { border-top: 3px dashed var(--low); }
 .swatch.outline, .bar-expected { background: none; fill: none; border: 1.5px solid var(--muted); stroke: var(--muted); }
 .auc-plot { max-width: 38rem; }
+.usage-plot { max-width: 38rem; }
 .auc-plot .bar-observed { fill: var(--band); stroke: var(--accent); }
 .auc-reference { stroke: var(--text); stroke-width: 2; stroke-dasharray: 4 3; }
 .plot .marker-label { fill: var(--text); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 4; }

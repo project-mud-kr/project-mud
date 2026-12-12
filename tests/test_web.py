@@ -1,17 +1,25 @@
+from datetime import date
+
 from fastapi.testclient import TestClient
+import pytest
 from starlette.requests import Request
 
-from mud import web
+from mud import usage, web
 from mud.honeytoken_web import visitor_address
 from mud.simulator import simulate
 from mud.storage import write_json
+
+
+@pytest.fixture(autouse=True)
+def isolated_usage_db(workdir, monkeypatch):
+    monkeypatch.setattr(usage, 'DB_PATH', workdir / 'usage.sqlite3')
 
 
 def test_pages_and_security_headers_without_results(workdir, monkeypatch):
     monkeypatch.setattr(web, 'RESULTS', workdir)
     monkeypatch.setattr(web, 'CONFIGS', workdir)
     write_json(workdir / 'official_services.json', [])
-    with TestClient(web.app) as client:
+    with TestClient(web.app, headers={'User-Agent': 'uptime'}) as client:
         for path in ('/', '/privacy', '/static/style.css'):
             response = client.get(path)
             assert response.status_code == 200
@@ -26,6 +34,56 @@ def test_pages_and_security_headers_without_results(workdir, monkeypatch):
         assert '<svg' not in dashboard.text
         assert '등록된 서비스가 없습니다.' in client.get('/privacy').text
         assert client.post('/').status_code == 405
+
+
+def test_dashboard_usage_counts_only_successful_human_gets(workdir, monkeypatch):
+    monkeypatch.setattr(web, 'RESULTS', workdir)
+    monkeypatch.setattr(usage, 'korea_date', lambda: date(2026, 12, 12))
+    monkeypatch.setattr(web, 'PAGE_LIMIT', web._RateLimiter(6))
+    with TestClient(web.app) as client:
+        first = client.get('/')
+        assert first.status_code == 200
+        assert '아직 집계가 없습니다' in first.text
+        assert 'GitHub 별표' not in first.text
+        assert client.get('/').status_code == 200
+        assert client.get('/').status_code == 200
+        assert client.head('/').status_code < 500
+        assert client.get('/', headers={'User-Agent': 'ExampleBot'}).status_code == 200
+        page = client.get('/', headers={'User-Agent': 'Uptime monitor'}).text
+        assert client.get('/').status_code == 429
+    assert usage.read_views() == {'2026-12-12': 3}
+    assert '<dt>오늘 조회수</dt><dd>3회</dd>' in page
+    assert '<dt>최근 7일 조회수</dt><dd>3회</dd>' in page
+    assert '<dt>누적 조회수</dt><dd>3회</dd>' in page
+    chart = page.split('<title id="usage-title">', 1)[1].split('</svg>', 1)[0]
+    assert 'id="usage-desc"' in chart
+    assert chart.count('<rect') == 30
+    assert '최근 30일 날짜별 조회수 표' in page
+    assert '<th scope="row">2026-11-13</th><td>0회</td>' in page
+    assert '<th scope="row">2026-12-12</th><td>3회</td>' in page
+    assert '<script' not in page
+    assert ' style=' not in page
+
+
+def test_dashboard_github_metrics_and_failed_view_write(workdir, monkeypatch):
+    monkeypatch.setattr(web, 'RESULTS', workdir)
+    monkeypatch.setattr(web, 'PAGE_LIMIT', web._RateLimiter(0))
+    write_json(workdir / 'usage.json', {
+        'date': '2026-12-12', 'stars': 12, 'forks': 3, 'watchers': 2,
+    })
+
+    def denied(day):
+        raise PermissionError('읽기 전용 폴더')
+
+    monkeypatch.setattr(usage, 'record_view', denied)
+    with TestClient(web.app) as client:
+        response = client.get('/')
+        assert response.status_code == 200
+        assert '<dt>GitHub 별표</dt><dd>12개</dd>' in response.text
+        assert '<dt>GitHub 포크</dt><dd>3개</dd>' in response.text
+        assert '<dt>GitHub 수집 날짜</dt><dd>2026-12-12</dd>' in response.text
+        assert '방문자를 구분하는 정보를 저장하지 않고 날짜별 합계만 셉니다' in client.get('/privacy').text
+    assert not usage.DB_PATH.exists()
 
 
 def test_aggregate_charts_and_privacy_links(workdir, monkeypatch):

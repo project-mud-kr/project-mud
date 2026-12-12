@@ -50,6 +50,12 @@ python -m mud.health
 - 백업 폴더는 DB마다 따로 정합니다.
 - 로그 정리는 다 쓴 로그를 모아 둔 폴더에서만 합니다. 그 폴더 바로 아래의 `*.log`, `*.log.*` 파일 중 30일이 지난 파일을 지웁니다.
 
+## 이용 현황
+
+대시보드는 `data/usage.sqlite3`에 한국 시간 기준 날짜별 조회수를 저장합니다. 서비스 계정에 `data/` 쓰기 권한을 주고, Compose를 쓸 때는 이 폴더를 컨테이너의 `/app/data`에 쓰기 가능하게 연결합니다.
+GitHub 공개 지표를 모으려면 cron에 `MUD_GITHUB_REPO=owner/name`을 설정하고 프로젝트 폴더에서 `python -m mud.usage collect`를 하루 한 번 실행하게 합니다.
+결과는 `results/usage.json`에 저장됩니다. 환경변수가 없으면 수집을 건너뛰고, 실패하면 직전 결과를 화면에 계속 표시합니다.
+
 ## 상태 확인과 알림
 
 `results/health.json`에는 디스크 여유, 메모리 여유, 결과 파일별 갱신 시각이 들어갑니다.

@@ -1,5 +1,5 @@
 from collections import OrderedDict
-from datetime import date
+from datetime import date, timedelta
 import hashlib
 from math import isfinite
 import os
@@ -9,11 +9,13 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from . import usage
 from .honeytoken import HoneytokenStore
 from .honeytoken_web import MAX_VISITORS, _RateLimiter, create_router as honeytoken_routes, visitor_address
 from .detection import detection_probability
@@ -296,6 +298,25 @@ def _visitor(request):
     return hashlib.sha256(f'{date.today()}\0{address}'.encode()).hexdigest()[:12]
 
 
+def _usage_summary():
+    today = usage.korea_date()
+    views = usage.read_views()
+    days = [(today - timedelta(days=offset)).isoformat() for offset in range(29, -1, -1)]
+    counts = [views.get(day, 0) for day in days]
+    maximum = max(counts)
+    bars = []
+    for index, (day, count) in enumerate(zip(days, counts)):
+        height = round(100 * count / (maximum or 1), 2)
+        bars.append({'day': day, 'count': count, 'x': 15 + index * 14,
+                     'y': 120 - height, 'height': height})
+    github = _read(RESULTS / 'usage.json', dict) or {}
+    if not (isinstance(github.get('date'), str) and
+            all(type(github.get(key)) is int and github[key] >= 0 for key in ('stars', 'forks'))):
+        github = None
+    return {'today': counts[-1], 'week': sum(counts[-7:]), 'total': sum(views.values()),
+            'bars': bars, 'maximum': maximum, 'github': github}
+
+
 @app.middleware('http')
 async def security_headers(request, call_next):
     path = request.scope['path']
@@ -319,6 +340,13 @@ async def security_headers(request, call_next):
         response = Response(status_code=429, headers={'Retry-After': '60'})
     else:
         response = await call_next(request)
+        if (path == '/' and request.method == 'GET' and response.status_code == 200
+                and not usage.is_automated(request.headers.get('user-agent', ''))):
+            try:
+                await run_in_threadpool(usage.record_view, usage.korea_date())
+            except Exception:
+                # 집계에 실패해도 준비한 화면은 그대로 보낸다.
+                pass
         if api and response.status_code == 401 and not AUTH_FAILURES.allow(visitor):
             _blocked[visitor] = monotonic() + AUTH_BLOCK_SECONDS
             _blocked.move_to_end(visitor)
@@ -356,6 +384,7 @@ def dashboard(request: Request):
     ]
     violations = validation.get('violations')
     context = {
+        'usage': _usage_summary(),
         'summary': _summary(simulation, distinguish, benchmark, validation, honeytoken, sweep),
         'labels': PARAMETER_LABELS,
         'profit': _profit_chart(sweep),

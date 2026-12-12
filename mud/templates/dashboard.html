@@ -196,6 +196,53 @@
   </div>
 </section>
 
+<section aria-labelledby="usage">
+  <h2 id="usage">이용 현황</h2>
+  <div class="panel">
+    {% if usage.total or usage.github %}
+    <dl class="metrics">
+      <div><dt>오늘 조회수</dt><dd>{{ '{:,}'.format(usage.today) }}회</dd></div>
+      <div><dt>최근 7일 조회수</dt><dd>{{ '{:,}'.format(usage.week) }}회</dd></div>
+      <div><dt>누적 조회수</dt><dd>{{ '{:,}'.format(usage.total) }}회</dd></div>
+      {% if usage.github %}
+      <div><dt>GitHub 별표</dt><dd>{{ '{:,}'.format(usage.github.stars) }}개</dd></div>
+      <div><dt>GitHub 포크</dt><dd>{{ '{:,}'.format(usage.github.forks) }}개</dd></div>
+      <div><dt>GitHub 수집 날짜</dt><dd>{{ usage.github.date }}</dd></div>
+      {% endif %}
+    </dl>
+    {% if usage.total %}
+    <svg class="plot usage-plot" role="img" aria-labelledby="usage-title usage-desc" viewBox="0 0 440 148">
+      <title id="usage-title">최근 30일 날짜별 조회수</title>
+      <desc id="usage-desc">한국 시간 기준으로 왼쪽부터 오래된 날짜입니다. 가장 높은 막대는 {{ usage.maximum }}회입니다. 아래 표에서 날짜별 값을 볼 수 있습니다.</desc>
+      <line class="grid-line" x1="12" x2="428" y1="120" y2="120"/>
+      <text x="12" y="16">최다 {{ '{:,}'.format(usage.maximum) }}회</text>
+      {% for bar in usage.bars %}
+      <rect class="bar-observed" x="{{ bar.x }}" y="{{ bar.y }}" width="9" height="{{ bar.height }}">
+        <title>{{ bar.day }} · {{ '{:,}'.format(bar.count) }}회</title>
+      </rect>
+      {% endfor %}
+      <text x="12" y="142">{{ usage.bars[0].day[5:] }}</text>
+      <text x="428" y="142" text-anchor="end">{{ usage.bars[-1].day[5:] }}</text>
+    </svg>
+    <details class="fold">
+      <summary>최근 30일 날짜별 조회수 표</summary>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">날짜 (한국 시간)</th><th scope="col">조회수</th></tr></thead>
+          <tbody>{% for bar in usage.bars %}
+            <tr><th scope="row">{{ bar.day }}</th><td>{{ '{:,}'.format(bar.count) }}회</td></tr>
+          {% endfor %}</tbody>
+        </table>
+      </div>
+    </details>
+    {% endif %}
+    {% else %}
+    <p class="empty">아직 집계가 없습니다</p>
+    {% endif %}
+    <p class="plot-note">조회수는 날짜별 합계만 셉니다. 방문자를 구분하는 정보는 저장하지 않습니다.</p>
+  </div>
+</section>
+
 <section aria-labelledby="effects">
   <h2 id="effects">효과</h2>
   <p class="section-note">아래 효과는 가상 계산 결과입니다. 돈은 가상 단위로 표시하며 실제 시장 가격과는 관계가 없습니다.</p>
