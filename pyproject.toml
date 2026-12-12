@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-mud"
+version = "0.1.0"
+requires-python = ">=3.12"
+dynamic = ["dependencies"]
+
+[project.optional-dependencies]
+mcp = ["mcp>=2.3,<3"]
+
+[tool.setuptools]
+packages = ["mud", "configs"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.package-data]
+mud = ["static/*", "templates/*"]
+configs = ["*.json", "profiles/*.json"]
