@@ -4,7 +4,7 @@
 
 ## 조직과 키 관리
 
-서버에서 `MUD_HMAC_KEY`를 설정한 뒤 저장소 루트에서 실행합니다. 허니토큰 링크를 발급하려면 `MUD_PUBLIC_BASE`에 감지 서버의 HTTPS 기준 주소도 설정합니다. 메일 감지에는 회사가 관리하는 미끼 전용 메일 도메인을 `MUD_CANARY_DOMAIN`에 설정합니다.
+서버에서 `MUD_HMAC_KEY`를 설정한 뒤 저장소 루트에서 실행합니다. 허니토큰 링크를 발급하려면 `MUD_PUBLIC_BASE`에 감지 서버의 HTTPS 기준 주소도 설정합니다. 메일 감지에는 회사가 관리하는 미끼 전용 메일 도메인을 `MUD_CANARY_DOMAIN`에 설정합니다. 여러 도메인은 쉼표로 구분합니다.
 
 ```sh
 python -m mud.org_api org-add sample-team

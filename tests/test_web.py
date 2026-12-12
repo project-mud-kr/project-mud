@@ -1,6 +1,8 @@
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 from mud import web
+from mud.honeytoken_web import visitor_address
 from mud.simulator import simulate
 from mud.storage import write_json
 
@@ -85,10 +87,43 @@ def test_public_pages_reject_writes_long_urls_and_floods(workdir, monkeypatch):
         assert codes.count(200) >= 1 and codes[-1] == 429
         assert client.get('/t/not-a-token').status_code == 204
 
+
+def test_visitor_groups_and_limits(monkeypatch):
+    def request(host):
+        return Request({"type": "http", "client": (host, 1)})
+
+    assert visitor_address(request("::ffff:192.0.2.1")) == visitor_address(request("192.0.2.1"))
+    assert web._visitor(request("2001:db8:0:1::1")) == web._visitor(request("2001:db8:0:1::2"))
+    assert web._visitor(request("2001:db8:0:1::1")) != web._visitor(request("2001:db8:0:2::1"))
+    limiter = web._RateLimiter(2, max_entries=3)
+    for key in ("a", "a", "b", "c", "d"):
+        assert limiter.allow(key)
+    assert list(limiter.counts) == ["b", "c", "d"]
+    assert len(limiter.requests) == 3
+
+    monkeypatch.setattr(web, "PAGE_LIMIT", web._RateLimiter(3))
+    with TestClient(web.app, client=("2001:db8:0:1::1", 1)) as first:
+        assert all(first.get("/privacy").status_code == 200 for _ in range(3))
+        with TestClient(web.app, client=("2001:db8:0:1::2", 1)) as second:
+            assert second.get("/privacy").status_code == 429
+
+
+def test_url_limit_uses_raw_bytes_and_exempts_only_the_token_route(monkeypatch):
+    monkeypatch.setattr(web, "PAGE_LIMIT", web._RateLimiter(2))
+    with TestClient(web.app) as client:
+        assert client.get("/" + "%61" * 171).status_code == 414
+        assert client.get("/x?q=" + "a" * 508).status_code == 404
+        assert client.get("/x?q=" + "a" * 509).status_code == 414
+        assert client.get("/privacy").status_code == 200
+        assert client.get("/t/one/two").status_code == 429
+        assert client.get("/t/").status_code == 429
+        assert client.get("/t/single").status_code == 204
+
 def test_api_blocks_repeated_wrong_keys(workdir, monkeypatch):
     import importlib
 
     monkeypatch.setenv('MUD_ENABLE_ORG_API', '1')
+    monkeypatch.chdir(workdir)
     module = importlib.reload(web)
     try:
         monkeypatch.setattr(module, 'AUTH_FAILURES', module._RateLimiter(3))
@@ -99,6 +134,35 @@ def test_api_blocks_repeated_wrong_keys(workdir, monkeypatch):
             assert client.get('/').status_code == 200
     finally:
         monkeypatch.delenv('MUD_ENABLE_ORG_API')
+        importlib.reload(web)
+
+
+def test_block_list_discards_oldest_entries(workdir, monkeypatch):
+    import importlib
+
+    monkeypatch.chdir(workdir)
+    monkeypatch.setenv("MUD_ENABLE_ORG_API", "1")
+    module = importlib.reload(web)
+    try:
+        monkeypatch.setattr(module, "MAX_VISITORS", 2)
+        monkeypatch.setattr(module, "AUTH_FAILURES", module._RateLimiter(0))
+        now = 10.0
+        monkeypatch.setattr(module, "monotonic", lambda: now)
+        with TestClient(module.app, client=("192.0.2.1", 1)) as first:
+            path = "/api/v1/placements"
+            assert first.get(path).status_code == 401
+            with TestClient(module.app, client=("192.0.2.2", 1)) as second:
+                assert second.get(path).status_code == 401
+                with TestClient(module.app, client=("192.0.2.3", 1)) as third:
+                    assert third.get(path).status_code == 401
+                assert len(module._blocked) == 2
+                assert second.get(path).status_code == 429
+                assert first.get(path).status_code == 401
+            now += module.AUTH_BLOCK_SECONDS
+            assert first.get("/").status_code == 200
+            assert not module._blocked
+    finally:
+        monkeypatch.delenv("MUD_ENABLE_ORG_API")
         importlib.reload(web)
 
 def test_decoy_hit_side_work_never_changes_the_response(workdir, monkeypatch):

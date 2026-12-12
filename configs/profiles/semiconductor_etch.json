@@ -1,0 +1,49 @@
+{
+  "name": "semiconductor_etch",
+  "note": "모든 값과 이름은 지어냈으며 실제 회사·설비·공정 조건과 관계없습니다. 일반적인 단위와 범위로 만든 시험 자료입니다.",
+  "rows_default": 10000,
+  "decoy_digits": {
+    "pressure_mtorr": 3,
+    "rf_power_w": 3,
+    "gas_b_sccm": 3
+  },
+  "columns": [
+    {"name": "lot_id", "type": "category", "values": {"LOT-A01": 3, "LOT-A02": 2, "LOT-A03": 1}},
+    {"name": "wafer_id", "type": "id", "prefix": "WAFER-A"},
+    {"name": "tool_id", "type": "category", "values": {"TOOL-A01": 3, "TOOL-A02": 2}},
+    {"name": "chamber", "type": "category", "values": {"CHAMBER-A01": 2, "CHAMBER-A02": 1}},
+    {"name": "recipe", "type": "category", "values": {"RECIPE-A01": 3, "RECIPE-A02": 2}},
+    {"name": "timestamp", "type": "timestamp", "start": "2025-01-01T00:00:00Z", "interval_seconds": 90, "jitter_seconds": 8},
+    {
+      "name": "pressure_mtorr",
+      "type": "by_category",
+      "source": "recipe",
+      "distribution": "normal",
+      "cases": {
+        "RECIPE-A01": {"mean": 24, "std": 3, "min": 14, "max": 36},
+        "RECIPE-A02": {"mean": 42, "std": 4, "min": 29, "max": 58}
+      },
+      "min": 14,
+      "max": 58,
+      "decimals": 4,
+      "unit": "mTorr"
+    },
+    {"name": "rf_power_w", "type": "normal", "mean": 300, "std": 38, "min": 150, "max": 450, "decimals": 4, "unit": "W"},
+    {"name": "gas_a_sccm", "type": "normal", "mean": 40, "std": 5, "min": 20, "max": 65, "decimals": 2, "unit": "sccm"},
+    {"name": "gas_b_sccm", "type": "lognormal", "mean": 3.2, "std": 0.16, "min": 12, "max": 45, "decimals": 4, "unit": "sccm"},
+    {"name": "temperature_c", "type": "normal", "mean": 50, "std": 4, "min": 32, "max": 68, "decimals": 2, "unit": "°C"},
+    {"name": "duration_s", "type": "uniform", "min": 35, "max": 75, "decimals": 2, "unit": "s"},
+    {
+      "name": "etch_rate_nm_min",
+      "type": "linear",
+      "weights": {"rf_power_w": 0.43, "pressure_mtorr": -0.65},
+      "intercept": 72,
+      "noise_std": 3,
+      "min": 60,
+      "max": 270,
+      "decimals": 2,
+      "unit": "nm/min"
+    },
+    {"name": "uniformity_pct", "type": "normal", "mean": 96, "std": 0.8, "min": 91, "max": 100, "decimals": 2, "unit": "%"}
+  ]
+}

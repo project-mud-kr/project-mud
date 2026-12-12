@@ -4,6 +4,7 @@ import asyncio
 from collections import Counter, deque
 from datetime import UTC, datetime
 import hmac
+from ipaddress import IPv6Address, ip_address, ip_network
 import logging
 import sqlite3
 from threading import Lock
@@ -17,11 +18,13 @@ from .honeytoken import HoneytokenStore, MissingHmacKey, get_hmac_key
 _LOGGER = logging.getLogger(__name__)
 _MAX_TOKEN_LENGTH = 128
 _RESPONSE_DELAY_SECONDS = 0.05
+MAX_VISITORS = 50_000
 
 
 class _RateLimiter:
-    def __init__(self, limit: int):
+    def __init__(self, limit: int, *, max_entries: int = MAX_VISITORS):
         self.limit = limit
+        self.max_entries = max_entries
         self.requests = deque()
         self.counts = Counter()
         self.lock = Lock()
@@ -30,20 +33,37 @@ class _RateLimiter:
         with self.lock:
             now = monotonic()
             while self.requests and self.requests[0][0] <= now - 60:
-                _, expired = self.requests.popleft()
-                self.counts[expired] -= 1
-                if self.counts[expired] == 0:
-                    del self.counts[expired]
+                self._forget_oldest()
 
             if self.counts[client] >= self.limit:
                 return False
+            if len(self.requests) >= self.max_entries:
+                self._forget_oldest()
             self.counts[client] += 1
             self.requests.append((now, client))
             return True
 
+    def _forget_oldest(self):
+        _, expired = self.requests.popleft()
+        self.counts[expired] -= 1
+        if self.counts[expired] == 0:
+            del self.counts[expired]
+
+
+def visitor_address(request: Request) -> str:
+    try:
+        address = ip_address(request.client.host if request.client else "")
+    except ValueError:
+        return ""
+    if isinstance(address, IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ip_network((address, 64), strict=False))
+    return str(address)
+
 
 def _client_id(request: Request) -> str:
-    address = request.client.host if request.client else ""
+    address = visitor_address(request)
     date = datetime.now(UTC).date().isoformat()
     message = f"허니토큰 IP\0{address}\0{date}".encode("utf-8")
     return hmac.digest(get_hmac_key(), message, "sha256").hex()[:8]

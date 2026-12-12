@@ -1,5 +1,7 @@
+from datetime import date
 import io
 import json
+from random import Random
 import re
 import secrets
 
@@ -33,7 +35,7 @@ def test_set_links_mail_lookup_and_export(monkeypatch):
         assert [row[name] for name in ("gender", "rrn_masked", "password")] == [
             source[name] for name in ("gender", "rrn_masked", "password")
         ]
-    assert all(re.fullmatch(r"[a-z]+(?:[._][a-z]+)?(?:\d{2,5}|\.\d{4})?@mail\.example\.net",
+    assert all(re.fullmatch(r"[a-z]+(?:[._][a-z]+)?(?:\d{2,4}|\.\d{4})?@mail\.example\.net",
                             row["email"]) for row in rows)
     assert all(row["memo"].startswith("https://tokens.example.org/t/") for row in rows)
 
@@ -137,8 +139,44 @@ def test_repeated_seed_gets_distinct_addresses_and_distinct_lookups():
     first, second = record("first"), record("second")
     assert first["name"] == second["name"]
     assert first["email"] != second["email"]
+    stem = re.match(r"[a-z]+(?:[._][a-z]+)?", first["email"]).group()
+    birth = date.fromisoformat(second["birth_date"])
+    local = second["email"].split("@")[0]
+    assert local.startswith(stem)
+    tail = local[len(stem):]
+    date_tails = {"", birth.strftime("%y"), birth.strftime("%Y"), birth.strftime(".%m%d")}
+    assert tail in date_tails or re.fullmatch(r"\d{3}", tail)
     assert canary.lookup(first["email"])["placement"] == "first"
     assert canary.lookup(second["email"])["placement"] == "second"
+
+
+def test_multiple_domains_issue_and_detect_without_current_setting(monkeypatch):
+    monkeypatch.setattr(canary, "_RANDOM", Random(141))
+    monkeypatch.setenv("MUD_CANARY_DOMAIN", " First.Example.org , second.example.org ")
+    path = canary.make_set("multi-domain", 20)
+    rows = read_json(path)["records"]
+    assert {row["email"].split("@")[1] for row in rows} == {"first.example.org", "second.example.org"}
+    assert all("memo" not in row for row in rows)
+    assert len({row["email"] for row in rows}) == len(rows)
+
+    again = canary.make_set("multi-domain-again", 20)
+    assert {row["email"] for row in rows}.isdisjoint(row["email"] for row in read_json(again)["records"])
+    monkeypatch.setenv("MUD_CANARY_DOMAIN", "other.example.org")
+    for row in rows:
+        address = row["email"]
+        assert canary.record_mail_hit(address)
+        result = canary.lookup(address)
+        assert result["placement"] == "multi-domain"
+        assert result["detection_count"] == 1
+
+
+@pytest.mark.parametrize("setting", ["first.example.org,", "first.example.org,https://bad.example.org"])
+def test_invalid_domain_in_list_creates_nothing(monkeypatch, setting):
+    monkeypatch.setenv("MUD_CANARY_DOMAIN", setting)
+    with pytest.raises(ValueError, match="MUD_CANARY_DOMAIN"):
+        canary.make_set("invalid")
+    assert not canary.CANARY_DIR.exists()
+    assert not honeytoken.DEFAULT_DB.exists()
 
 
 def test_marked_set_and_existing_ledger_lookup():
@@ -157,6 +195,51 @@ def test_marked_set_and_existing_ledger_lookup():
     ledger.pop("email_hashes")
     ledger_path.write_text(json.dumps(ledger) + "\n", encoding="utf-8", newline="\n")
     assert canary.lookup(row["email"])["placement"] == "marked"
+    assert canary.record_mail_hit(row["email"])
+
+
+def test_existing_five_digit_address_still_detects_mail():
+    path = canary.make_set("old-address", 1).with_name("placement.jsonl")
+    ledger = read_json(path)
+    address = f"legacy12345@{canary.DEFAULT_DOMAIN}"
+    digest = canary._email_digest(honeytoken.get_hmac_key(), address)
+    ledger["email_hashes"] = {digest: ledger["token_hashes"][0]}
+    path.write_text(json.dumps(ledger) + "\n", encoding="utf-8", newline="\n")
+    assert canary.record_mail_hit(address)
+    result = canary.lookup(address)
+    assert result["placement"] == "old-address"
+    assert result["detection_count"] == 1
+
+
+def test_selftest_scores_string_markers_and_ignores_domains():
+    rows = sample_chunk(400, 0, 11, read_json(DISTRIBUTIONS)).to_dicts()
+    score = canary.selftest(rows)
+    assert 0.35 <= score <= 0.6
+    for row in rows:
+        row["email"] = row["email"].split("@")[0] + "@only-canaries.example.org"
+    assert canary.selftest(rows) == score
+    for row in rows:
+        stem = re.match(r"[a-z]+(?:[._][a-z]+)?", row["email"]).group()
+        row["email"] = f"{stem}12345@only-canaries.example.org"
+    assert canary.selftest(rows) > 0.95
+
+
+def test_selftest_cli_warns_for_linked_records(monkeypatch, capsys):
+    monkeypatch.setenv("MUD_PUBLIC_BASE", "https://tokens.example.org")
+    canary.make_set("linked", 20, include_link=True)
+    assert canary.selftest("linked") == 1.0
+    assert canary.main(["selftest", "linked"]) == 1
+    output = capsys.readouterr()
+    assert "이메일 도메인은 비교에서 뺐습니다." in output.out
+    assert "AUC: 1.0000" in output.out
+    assert "경고" in output.err
+
+
+def test_selftest_rejects_missing_or_too_small_samples():
+    with pytest.raises(ValueError, match="미끼 기록을 찾을 수 없습니다"):
+        canary.selftest("missing")
+    with pytest.raises(ValueError, match="2건 이상"):
+        canary.selftest([{}])
 
 
 def test_failed_export_revokes_unpublished_tokens(monkeypatch):
@@ -168,6 +251,21 @@ def test_failed_export_revokes_unpublished_tokens(monkeypatch):
         canary.make_set("staging", 2)
     assert not list(canary.CANARY_DIR.iterdir())
     assert [token["active"] for token in honeytoken.HoneytokenStore().list_tokens()] == [0, 0]
+
+
+@pytest.mark.parametrize(
+    ("base", "allowed"),
+    [("https://links.example.org", True), ("http://links.example.org", False),
+     ("http://localhost:8087", True), ("http://127.0.0.1", True),
+     ("http://localhost.example.org", False), ("http://127.0.0.2", False)],
+)
+def test_public_link_base_uses_https_except_for_local_testing(monkeypatch, base, allowed):
+    monkeypatch.setenv("MUD_PUBLIC_BASE", base)
+    if allowed:
+        assert canary._public_base() == base
+    else:
+        with pytest.raises(ValueError, match="HTTPS"):
+            canary._public_base()
 
 
 def test_cli(monkeypatch, capsys):

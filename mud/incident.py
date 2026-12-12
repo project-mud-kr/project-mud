@@ -1,11 +1,10 @@
 """같은 배치의 감지를 묶고 신고용 자료를 만든다."""
 
-from collections import Counter
 import hashlib
 import json
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 
 FAKE_RECORDS = "이 사건의 미끼 기록은 실존 인물의 정보가 아닌 가상 기록입니다."
@@ -16,6 +15,10 @@ REPORT_GUIDE = (
     "사이버범죄는 경찰청 사이버범죄 신고시스템(https://ecrm.police.go.kr/minwon/main)에 신고합니다. 긴급 신고는 112입니다.",
     "유출 신고 의무는 회사가 법무 담당자와 확인하고, 신고 자료는 담당자가 직접 제출합니다.",
 )
+
+PageLimit = Annotated[int, Query(ge=1, le=1000)]
+PageOffset = Annotated[int, Query(ge=0, le=2**63 - 1)]
+DEFAULT_PAGE_LIMIT = 200
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS org_hits (
@@ -59,15 +62,26 @@ def purge_evidence(db, cutoff):
     ).rowcount
 
 
-def list_incidents(db, org_id):
+def next_page(response, offset, limit, count):
+    if count > limit:
+        response.headers["X-Next-Offset"] = str(offset + limit)
+
+
+def list_incidents(db, org_id, limit, offset):
     rows = db.execute(
         """
+        WITH page AS (
+            SELECT p.id, p.name, MAX(h.observed_at) AS last_seen
+            FROM org_placements p JOIN org_hits h ON h.placement_id = p.id
+            WHERE p.org_id = ? GROUP BY p.id
+            ORDER BY last_seen DESC, p.name LIMIT ? OFFSET ?
+        )
         SELECT p.id AS incident_id, p.name AS placement, h.kind, COUNT(*) AS count,
                MIN(h.observed_at) AS first_seen, MAX(h.observed_at) AS last_seen
-        FROM org_placements p JOIN org_hits h ON h.placement_id = p.id
-        WHERE p.org_id = ? GROUP BY p.id, h.kind ORDER BY p.name, h.kind
+        FROM page p JOIN org_hits h ON h.placement_id = p.id
+        GROUP BY p.id, h.kind ORDER BY p.last_seen DESC, p.name, h.kind
         """,
-        (org_id,),
+        (org_id, limit, offset),
     )
     incidents = {}
     for row in rows:
@@ -80,33 +94,41 @@ def list_incidents(db, org_id):
         item["last_seen"] = max(item["last_seen"], row["last_seen"])
         item["count"] += row["count"]
         item["kinds"][row["kind"]] = row["count"]
-    return sorted(incidents.values(), key=lambda item: item["last_seen"], reverse=True)
+    return list(incidents.values())
 
 
-def get_report(db, org_id, incident_id, cutoff):
+def get_report(db, org_id, incident_id, cutoff, limit, offset):
+    summary_rows = db.execute("""
+        SELECT p.name AS placement, h.kind, COUNT(*) AS count,
+               MIN(h.observed_at) AS first_seen, MAX(h.observed_at) AS last_seen
+        FROM org_placements p JOIN org_hits h ON h.placement_id = p.id
+        WHERE p.org_id = ? AND p.id = ? GROUP BY h.kind
+        """, (org_id, incident_id)).fetchall()
+    if not summary_rows:
+        return None
     rows = db.execute(
         """
         SELECT h.id, p.name AS placement, h.observed_at, h.received_at, h.kind,
                CASE WHEN h.expires_at > ? THEN h.evidence END AS evidence, h.evidence_sha256
         FROM org_placements p JOIN org_hits h ON h.placement_id = p.id
-        WHERE p.org_id = ? AND p.id = ? ORDER BY h.observed_at, h.id
+        WHERE p.org_id = ? AND p.id = ? ORDER BY h.observed_at, h.id LIMIT ? OFFSET ?
         """,
-        (cutoff, org_id, incident_id),
+        (cutoff, org_id, incident_id, limit + 1, offset),
     ).fetchall()
-    if not rows:
-        return None
     evidence = []
     timeline = []
-    for row in rows:
+    for row in rows[:limit]:
         raw = row["evidence"]
         if raw is not None:
             evidence.append({"hit_id": row["id"], "data": json.loads(raw), "sha256": row["evidence_sha256"]})
         timeline.append({key: row[key] for key in ("id", "observed_at", "received_at", "kind")})
-    return {
+    return len(rows), {
         "summary": {
-            "incident_id": incident_id, "placement": rows[0]["placement"],
-            "first_seen": timeline[0]["observed_at"], "last_seen": timeline[-1]["observed_at"],
-            "count": len(timeline), "kinds": dict(Counter(event["kind"] for event in timeline)),
+            "incident_id": incident_id, "placement": summary_rows[0]["placement"],
+            "first_seen": min(row["first_seen"] for row in summary_rows),
+            "last_seen": max(row["last_seen"] for row in summary_rows),
+            "count": sum(row["count"] for row in summary_rows),
+            "kinds": {row["kind"]: row["count"] for row in summary_rows},
         },
         "timeline": timeline, "evidence": evidence,
         "notice": FAKE_RECORDS, "what_you_can_do": REPORT_GUIDE,
@@ -137,17 +159,26 @@ def as_markdown(report):
 
 def add_routes(router: APIRouter, store, authenticate):
     @router.get("/incidents")
-    def incidents(org=Depends(authenticate)):
-        with store.connect() as db:
-            return list_incidents(db, org["id"])
+    def incidents(response: Response, limit: PageLimit = DEFAULT_PAGE_LIMIT, offset: PageOffset = 0,
+                  org=Depends(authenticate)):
+        with store.connect(read_only=True) as db:
+            rows = list_incidents(db, org["id"], limit + 1, offset)
+        next_page(response, offset, limit, len(rows))
+        return rows[:limit]
 
     @router.get("/incidents/{incident_id}/report")
-    def report(incident_id: str, format: Literal["md", "json"] = "md", org=Depends(authenticate)):
+    def report(incident_id: str, response: Response, format: Literal["md", "json"] = "md",
+               limit: PageLimit = DEFAULT_PAGE_LIMIT, offset: PageOffset = 0,
+               org=Depends(authenticate)):
         cutoff = store.purge()
-        with store.connect() as db:
-            result = get_report(db, org["id"], incident_id, cutoff)
+        with store.connect(read_only=True) as db:
+            result = get_report(db, org["id"], incident_id, cutoff, limit, offset)
         if result is None:
             raise HTTPException(404, "사건을 찾을 수 없습니다.")
+        count, payload = result
         if format == "json":
-            return result
-        return Response(as_markdown(result), media_type="text/markdown")
+            next_page(response, offset, limit, count)
+            return payload
+        response = Response(as_markdown(payload), media_type="text/markdown")
+        next_page(response, offset, limit, count)
+        return response

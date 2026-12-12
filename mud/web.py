@@ -1,3 +1,4 @@
+from collections import OrderedDict
 from datetime import date
 import hashlib
 import os
@@ -7,16 +8,32 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from .honeytoken import HoneytokenStore
-from .honeytoken_web import _RateLimiter, create_router as honeytoken_routes
+from .honeytoken_web import MAX_VISITORS, _RateLimiter, create_router as honeytoken_routes, visitor_address
 from .storage import CONFIGS, RESULTS, read_json
 
 
 APP_FILES = Path(__file__).resolve().parent
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, error: RequestValidationError):
+    detail = []
+    for item in error.errors():
+        loc = item["loc"]
+        # 허용하지 않는 필드의 이름은 요청에서 넘어온 값이다.
+        if item["type"] == "extra_forbidden":
+            loc = loc[:-1]
+        detail.append({"loc": loc, "type": item["type"]})
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
 # 기업 연동 API는 운영자가 MUD_ENABLE_ORG_API=1로 켤 때만 연다. 꺼져 있으면 /api 주소 자체가 없다.
 if os.environ.get('MUD_ENABLE_ORG_API') == '1':
     from . import org_api
@@ -146,37 +163,44 @@ MAX_URL_LENGTH = 512
 # API 키를 계속 틀리는 주소는 10분 동안 API를 쓰지 못한다(1분에 10번 틀리면 차단).
 AUTH_FAILURES = _RateLimiter(10)
 AUTH_BLOCK_SECONDS = 600
-_blocked = {}
+_blocked = OrderedDict()
+_TOKEN_ROUTE = re.compile(r'/t/[^/]+')
 
 
 def _visitor(request):
     # 접속 주소 원문은 남기지 않고, 날마다 바뀌는 짧은 지문만 메모리에 둔다.
-    address = request.client.host if request.client else ''
+    address = visitor_address(request)
     return hashlib.sha256(f'{date.today()}\0{address}'.encode()).hexdigest()[:12]
 
 
 @app.middleware('http')
 async def security_headers(request, call_next):
-    path = request.url.path
+    path = request.scope['path']
+    raw_path = request.scope.get('raw_path')
+    if raw_path is None:
+        raw_path = path.encode('utf-8')
     api = path.startswith('/api/')
     visitor = _visitor(request)
     now = monotonic()
-    for key in [key for key, until in _blocked.items() if until <= now]:
-        del _blocked[key]
-    if len(path) + len(request.url.query) > MAX_URL_LENGTH:
+    while _blocked and next(iter(_blocked.values())) <= now:
+        _blocked.popitem(last=False)
+    if len(raw_path) + len(request.scope['query_string']) > MAX_URL_LENGTH:
         response = Response(status_code=414)
     elif api and visitor in _blocked:
         response = Response(status_code=429, headers={'Retry-After': str(AUTH_BLOCK_SECONDS)})
     elif request.method not in ('GET', 'HEAD') and not api:
         # 공개 화면은 읽기 전용이다. 읽기 외의 요청은 앱 코드에 닿기 전에 거절한다.
         response = Response(status_code=405, headers={'Allow': 'GET, HEAD'})
-    elif PAGE_LIMIT.limit and not path.startswith('/t/') and not PAGE_LIMIT.allow(visitor):
+    elif PAGE_LIMIT.limit and not _TOKEN_ROUTE.fullmatch(path) and not PAGE_LIMIT.allow(visitor):
         # 미끼 주소(/t/)는 자체 제한이 있고, 응답이 달라지면 미끼인 것이 드러나므로 여기서 막지 않는다.
         response = Response(status_code=429, headers={'Retry-After': '60'})
     else:
         response = await call_next(request)
         if api and response.status_code == 401 and not AUTH_FAILURES.allow(visitor):
-            _blocked[visitor] = now + AUTH_BLOCK_SECONDS
+            _blocked[visitor] = monotonic() + AUTH_BLOCK_SECONDS
+            _blocked.move_to_end(visitor)
+            if len(_blocked) > MAX_VISITORS:
+                _blocked.popitem(last=False)
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     )

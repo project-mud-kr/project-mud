@@ -1,5 +1,8 @@
+from contextlib import closing
 import json
 import secrets
+import sqlite3
+from time import monotonic
 
 import pytest
 
@@ -10,6 +13,29 @@ from mud import honeytoken
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv("MUD_HMAC_KEY", secrets.token_hex(32))
     return honeytoken.HoneytokenStore(tmp_path / "data" / "honeytoken.sqlite3")
+
+
+def test_missing_token_keeps_the_same_response_without_writing(store):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from mud import honeytoken_web
+
+    app = FastAPI()
+    app.include_router(honeytoken_web.create_router(store))
+    with TestClient(app) as client:
+        assert client.get("/t/unregistered").status_code == 204
+        assert not store.path.exists()
+        _, token = store.issue("테스트")
+        with closing(sqlite3.connect(store.path)) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            started = monotonic()
+            unknown = client.get("/t/unregistered")
+            assert honeytoken_web._RESPONSE_DELAY_SECONDS - 0.02 <= monotonic() - started < 2
+            writer.rollback()
+        known = client.get(f"/t/{token}")
+        assert unknown.status_code == known.status_code == 204
+        assert unknown.content == known.content == b""
+        assert store.list_tokens()[0]["detection_count"] == 1
 
 
 def test_lifecycle(store, tmp_path, monkeypatch):

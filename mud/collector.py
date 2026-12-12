@@ -1,16 +1,19 @@
 """공개 RSS·Atom 공지의 제목, 링크, 게시일, 출처를 수집한다."""
 
 import argparse
+from concurrent.futures import Future
 from contextlib import closing
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException, HTTPSConnection
+from io import BufferedReader, RawIOBase
 from ipaddress import IPv6Address, ip_address
 import json
 from pathlib import Path
 import socket
 import sqlite3
 import tempfile
+from threading import BoundedSemaphore, Thread
 from time import monotonic
 from urllib.parse import urljoin, urlsplit
 from urllib.request import (
@@ -21,6 +24,8 @@ import xml.etree.ElementTree as ET
 
 MAX_BYTES = 2 * 1024 * 1024
 TIMEOUT = 10
+FEED_DEADLINE = 20
+_DNS_SLOTS = BoundedSemaphore(4)
 MAX_REDIRECTS = 5
 ATOM = "{http://www.w3.org/2005/Atom}"
 RDF = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
@@ -31,6 +36,94 @@ XML_BASE = "{http://www.w3.org/XML/1998/namespace}base"
 
 class FeedError(ValueError):
     """결과에 그대로 기록할 수 있는 수집 실패."""
+
+
+class NetworkDeadline:
+    def __init__(self, seconds):
+        self.end = monotonic() + seconds
+
+    def remaining(self):
+        remaining = self.end - monotonic()
+        if remaining <= 0:
+            raise TimeoutError("네트워크 요청 시간 초과")
+        return remaining
+
+    def resolve(self, host, port):
+        # 시스템 DNS가 멈춰도 호출자는 기다림을 끝낸다. 남는 조회의 수도 제한한다.
+        if not _DNS_SLOTS.acquire(timeout=self.remaining()):
+            raise TimeoutError("주소 조회 시간 초과")
+        result = Future()
+
+        def lookup():
+            try:
+                result.set_result(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
+            except Exception as error:
+                result.set_exception(error)
+            finally:
+                _DNS_SLOTS.release()
+
+        try:
+            Thread(target=lookup, daemon=True, name="mud-dns").start()
+        except RuntimeError:
+            _DNS_SLOTS.release()
+            raise OSError("주소 조회를 시작할 수 없습니다.") from None
+        return result.result(timeout=self.remaining())
+
+    def connect_tls(self, address, host, context, timeout, source_address=None):
+        family, kind, protocol, _, target = address
+        with socket.socket(family, kind, protocol) as raw:
+            raw.settimeout(min(timeout, self.remaining()))
+            if source_address:
+                raw.bind(source_address)
+            raw.connect(target)
+            secured = context.wrap_socket(raw, server_hostname=host, do_handshake_on_connect=False)
+            try:
+                secured.settimeout(min(timeout, self.remaining()))
+                secured.do_handshake()
+            except BaseException:
+                secured.close()
+                raise
+            return _DeadlineSocket(secured, self, timeout)
+
+
+class _DeadlineSocket:
+    def __init__(self, sock, deadline, timeout):
+        self.sock = sock
+        self.deadline = deadline
+        self.timeout = timeout
+
+    def set_remaining_timeout(self):
+        self.sock.settimeout(min(self.timeout, self.deadline.remaining()))
+
+    def sendall(self, data):
+        self.set_remaining_timeout()
+        self.sock.sendall(data)
+
+    def makefile(self, mode):
+        return BufferedReader(_DeadlineReader(self, mode))
+
+    def close(self):
+        self.sock.close()
+
+
+class _DeadlineReader(RawIOBase):
+    def __init__(self, connection, mode):
+        self.connection = connection
+        self.reader = connection.sock.makefile(mode, buffering=0)
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        # 헤더와 본문을 읽을 때마다 같은 마감 시간에서 남은 시간을 쓴다.
+        self.connection.set_remaining_timeout()
+        return self.reader.readinto(buffer)
+
+    def close(self):
+        try:
+            self.reader.close()
+        finally:
+            super().close()
 
 
 def write_json(path, payload):
@@ -67,8 +160,8 @@ def feed_host(url):
     return host
 
 
-def public_addresses(host, port):
-    addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+def public_addresses(host, port, deadline):
+    addresses = deadline.resolve(host, port)
     if not addresses:
         raise FeedError("공개 주소를 확인할 수 없음")
     for _, _, _, _, sockaddr in addresses:
@@ -83,35 +176,33 @@ def public_addresses(host, port):
 
 
 class PublicHTTPSConnection(HTTPSConnection):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, deadline, **kwargs):
         super().__init__(*args, **kwargs)
-        # TLS에는 원래 호스트를 쓰고 TCP 연결에는 조회한 숫자 주소를 쓴다.
-        self._create_connection = self.connect_to_public_address
+        self.deadline = deadline
 
-    def connect_to_public_address(self, location, timeout, source_address=None):
-        deadline = monotonic() + timeout
-        host, port = location
+    def connect(self):
+        # TLS에는 원래 호스트를 쓰고 TCP 연결에는 조회한 숫자 주소를 쓴다.
         last_error = None
-        for family, kind, protocol, _, address in public_addresses(host, port):
-            with socket.socket(family, kind, protocol) as sock:
-                remaining = deadline - monotonic()
-                if remaining <= 0:
-                    raise TimeoutError("주소 연결 시간 초과")
-                sock.settimeout(remaining)
-                if source_address:
-                    sock.bind(source_address)
-                try:
-                    sock.connect(address)
-                except OSError as error:
-                    last_error = error
-                else:
-                    return sock.dup()
+        for address in public_addresses(self.host, self.port, self.deadline):
+            try:
+                self.sock = self.deadline.connect_tls(address, self.host, self._context, self.timeout,
+                                                      self.source_address)
+                return
+            except OSError as error:
+                last_error = error
         raise last_error
 
 
 class PublicHTTPSHandler(HTTPSHandler):
+    def __init__(self, deadline):
+        super().__init__()
+        self.deadline = deadline
+
     def https_open(self, request):
-        return self.do_open(PublicHTTPSConnection, request, context=self._context)
+        def connection(host, **kwargs):
+            return PublicHTTPSConnection(host, deadline=self.deadline, **kwargs)
+
+        return self.do_open(connection, request, context=self._context)
 
 
 class ReturnHTTPResponse(HTTPErrorProcessor):
@@ -123,13 +214,30 @@ class ReturnHTTPResponse(HTTPErrorProcessor):
 
 
 def fetch_feed(url):
+    origin = _origin(url)
+    deadline = NetworkDeadline(FEED_DEADLINE)
+    try:
+        return _fetch_feed(url, origin, deadline)
+    except OSError as error:
+        if isinstance(error, TimeoutError) or monotonic() >= deadline.end:
+            raise FeedError("피드 요청 시간 초과") from None
+        raise
+
+
+def _origin(url):
     host = feed_host(url)
-    opener = build_opener(ProxyHandler({}), PublicHTTPSHandler(), ReturnHTTPResponse())
+    parts = urlsplit(url)
+    return parts.scheme, host, parts.port if parts.port is not None else 443
+
+
+def _fetch_feed(url, origin, deadline):
+    opener = build_opener(ProxyHandler({}), PublicHTTPSHandler(deadline), ReturnHTTPResponse())
     for _ in range(MAX_REDIRECTS + 1):
-        if feed_host(url) != host:
-            raise FeedError("다른 호스트로 리다이렉트 차단")
+        if _origin(url) != origin:
+            raise FeedError("다른 출처로 리다이렉트 차단")
         request = Request(url, headers={"Accept-Encoding": "identity"})
-        with opener.open(request, timeout=TIMEOUT) as response:
+        with opener.open(request, timeout=min(TIMEOUT, deadline.remaining())) as response:
+            deadline.remaining()
             if response.status in (301, 302, 303, 307, 308):
                 location = response.headers.get("Location")
                 if not location:
@@ -139,6 +247,7 @@ def fetch_feed(url):
             if response.status != 200:
                 raise FeedError(f"HTTP 상태 {response.status}")
             data = response.read(MAX_BYTES + 1)
+            deadline.remaining()
             if len(data) > MAX_BYTES:
                 raise FeedError("응답 크기 2MB 초과")
             return data, url

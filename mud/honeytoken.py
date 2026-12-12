@@ -53,12 +53,13 @@ class HoneytokenStore:
         self.path = Path(path)
 
     @contextmanager
-    def _connect(self):
+    def _connect(self, *, prepare=True):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys = ON")
-            db.executescript(_SCHEMA)
+            if prepare:
+                db.executescript(_SCHEMA)
             yield db
 
     def issue(self, project: str, memo: str = "") -> tuple[int, str]:
@@ -74,18 +75,24 @@ class HoneytokenStore:
 
     def record(self, token: str, *, window_seconds: int = DEFAULT_DEDUP_SECONDS) -> bool:
         digest = hmac.digest(get_hmac_key(), token.encode("utf-8"), "sha256")
-        with self._connect() as db:
+        if not self.path.is_file():
+            return False
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            row = db.execute("SELECT id FROM tokens WHERE digest = ? AND active = 1", (digest,)).fetchone()
+        if row is None:
+            return False
+
+        with self._connect(prepare=False) as db:
             # 동시에 들어온 요청이 최신 감지를 읽고 갱신하는 순서를 보장한다.
             db.execute("BEGIN IMMEDIATE")
             now = time()
             row = db.execute(
-                "SELECT id, digest, active FROM tokens WHERE digest = ?", (digest,)
+                "SELECT id FROM tokens WHERE digest = ? AND active = 1", (digest,)
             ).fetchone()
-            candidate = row["digest"] if row is not None else bytes(32)
-            matched = hmac.compare_digest(digest, candidate)
-            token_id = row["id"] if matched and row is not None and row["active"] else None
+            if row is None:
+                return False
+            token_id = row["id"]
 
-            # 토큰 상태에 관계없이 같은 SQL 문을 실행한다.
             merged = db.execute(
                 """
                 UPDATE detections SET last_seen = MAX(last_seen, ?)
@@ -98,11 +105,15 @@ class HoneytokenStore:
             db.execute(
                 """
                 INSERT INTO detections (token_id, first_seen, last_seen)
-                SELECT ?, ?, ? WHERE ? IS NOT NULL AND ? = 0
+                SELECT ?, ?, ? WHERE ? = 0
                 """,
-                (token_id, now, now, token_id, merged),
+                (token_id, now, now, merged),
             )
-            return token_id is not None
+            return True
+
+    def prepare(self):
+        with self._connect():
+            pass
 
     def revoke(self, token_id: int) -> bool:
         with self._connect() as db:

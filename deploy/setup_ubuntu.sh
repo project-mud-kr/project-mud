@@ -37,16 +37,55 @@ fi
 
 # 앱은 로그인할 수 없는 전용 계정으로 돌립니다.
 id mud >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin mud
-if [ -d "$APP/.git" ]; then
-  sudo -u mud git -C "$APP" pull --ff-only
+root_dir() {
+  [ -d "$1" ] && [ ! -L "$1" ] && [ "$(stat -c '%u:%a' -- "$1")" = 0:755 ]
+}
+if root_dir "$APP" && root_dir "$APP/.git"; then
+  (umask 022 && git -C "$APP" pull --ff-only)
 else
-  git clone --depth 1 "$REPO" "$APP"
+  # 이전 서비스 계정이 쓸 수 있었던 코드, Git 설정, 가상환경은 사용하지 않는다.
+  stage=$(mktemp -d /srv/mud-install.XXXXXX)
+  (umask 022 && git clone --depth 1 "$REPO" "$stage/app")
+  if [ -e "$APP" ] || [ -L "$APP" ]; then
+    if [ -L "$APP" ] || [ ! -d "$APP" ]; then
+      echo '설치 위치가 일반 폴더가 아닙니다.' >&2
+      exit 1
+    fi
+    for dir in data results; do
+      if [ -L "$APP/$dir" ] || { [ -e "$APP/$dir" ] && [ ! -d "$APP/$dir" ]; }; then
+        echo '자료와 결과 위치가 일반 폴더여야 합니다.' >&2
+        exit 1
+      fi
+    done
+    if systemctl is-active --quiet mud-web; then
+      systemctl stop mud-web
+    fi
+    mv -T -- "$APP" "$stage/previous"
+    for dir in data results; do
+      if [ -d "$stage/previous/$dir" ]; then
+        if [ -d "$stage/app/$dir" ]; then
+          mv -T -- "$stage/app/$dir" "$stage/shipped-$dir"
+        fi
+        mv -T -- "$stage/previous/$dir" "$stage/app/$dir"
+      fi
+    done
+  fi
+  mv -T -- "$stage/app" "$APP"
+  rmdir -- "$stage" 2>/dev/null || true
 fi
-mkdir -p "$APP/data"
-python3 -m venv "$APP/.venv"
+if [ -e "$APP/.venv" ] || [ -L "$APP/.venv" ]; then
+  root_dir "$APP/.venv" || { echo '가상환경은 root 소유여야 합니다.' >&2; exit 1; }
+fi
+(umask 022 && python3 -m venv "$APP/.venv")
 # 웹 화면에는 이 세 가지만 필요합니다. 데이터 생성용 패키지는 설치하지 않습니다.
-"$APP/.venv/bin/pip" install -q --upgrade fastapi uvicorn jinja2
-chown -R mud:mud "$APP"
+(umask 022 && "$APP/.venv/bin/pip" install -q --upgrade fastapi uvicorn jinja2)
+for dir in data results; do
+  if [ -L "$APP/$dir" ] || { [ -e "$APP/$dir" ] && [ ! -d "$APP/$dir" ]; }; then
+    echo '자료와 결과 위치가 일반 폴더여야 합니다.' >&2
+    exit 1
+  fi
+  install -d -m 0700 -o mud -g mud -- "$APP/$dir"
+done
 
 # 허니토큰 비밀키는 처음 한 번만 만들고 root만 읽게 합니다.
 mkdir -p /etc/mud
@@ -62,6 +101,7 @@ After=network.target
 
 [Service]
 User=mud
+UMask=0077
 WorkingDirectory=$APP
 EnvironmentFile=/etc/mud/env
 ExecStart=$APP/.venv/bin/uvicorn mud.web:app --host 127.0.0.1 --port 8087 --no-access-log
@@ -69,7 +109,7 @@ Restart=on-failure
 MemoryMax=300M
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=$APP/data
+ReadWritePaths=$APP/data $APP/results
 ProtectHome=true
 PrivateTmp=true
 

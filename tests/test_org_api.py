@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import closing
 import csv
 from datetime import UTC, datetime, timedelta
 import hashlib
@@ -6,12 +8,15 @@ import io
 import json
 import secrets
 import socket
+import sqlite3
+from threading import BoundedSemaphore, Event, current_thread
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 import pytest
 
-from mud import org_api
+from mud import org_api, web
 
 
 @pytest.fixture(autouse=True)
@@ -30,6 +35,7 @@ def add_org(store, capsys, name, *options):
 
 def make_client(store):
     app = FastAPI()
+    app.add_exception_handler(web.RequestValidationError, web.validation_error)
     app.include_router(org_api.create_router(store))
     return TestClient(app)
 
@@ -169,17 +175,25 @@ def test_webhook_signature_retries_and_failure_record(capsys, caplog, monkeypatc
     auth, issued = add_org(store, capsys, "alpha", "--webhook", url)
     sends = []
     delays = []
+    queued = []
+    queue = store.queue_webhook
 
-    def send(url, body, headers):
+    def remember(*args):
+        queued.append(queue(*args))
+
+    def send(url, body, headers, deadline):
+        assert current_thread().name.startswith("mud-webhook")
         sends.append((url, body, headers))
         return False
 
+    monkeypatch.setattr(store, "queue_webhook", remember)
     monkeypatch.setattr(org_api, "_send_webhook", send)
     monkeypatch.setattr(org_api, "sleep", delays.append)
     with make_client(store) as client:
         assert client.post("/api/v1/decoys", headers=auth, json={"placement": "crm", "n": 1}).status_code == 201
         hit = client.post("/api/v1/hits", headers=auth, json={**hit_body(placement="crm"), "evidence": {"note": "시험"}})
         assert hit.status_code == 201
+        queued[0].result(timeout=5)
     assert len(sends) == 4
     assert delays == [1, 2, 4]
     payload = hit.json()
@@ -191,4 +205,117 @@ def test_webhook_signature_retries_and_failure_record(capsys, caplog, monkeypatc
         assert hmac.compare_digest(headers["X-MUD-Signature"], "sha256=" + signature)
     assert payload["incident_id"] in caplog.text
     assert issued["WEBHOOK_SIGNING_KEY"].encode() not in store.path.read_bytes()
+
+
+def test_key_lookup_reads_while_database_has_a_reserved_lock(capsys, monkeypatch):
+    store = org_api.OrgStore()
+    auth, _ = add_org(store, capsys, "alpha")
+    prepared = []
+    prepare = store.prepare
+
+    def record_prepare():
+        prepared.append(True)
+        prepare()
+
+    monkeypatch.setattr(store, "prepare", record_prepare)
+    with make_client(store) as client, closing(sqlite3.connect(store.path)) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        assert client.get("/api/v1/placements", headers={"Authorization": "Bearer invalid"}).status_code == 401
+        response = client.get("/api/v1/placements", headers=auth)
+        assert response.status_code == 503 and response.headers["Retry-After"] == "2"
+        writer.rollback()
+        assert client.get("/api/v1/placements", headers=auth).status_code == 200
+    assert prepared == [True]
+
+
+def test_decoy_failure_rolls_back_tokens_and_counts_toward_quota(capsys, monkeypatch):
+    store = org_api.OrgStore(daily_limit=1)
+    auth, _ = add_org(store, capsys, "alpha")
+    honey = org_api.HoneytokenStore()
+    honey.prepare()
+    with closing(sqlite3.connect(honey.path)) as db:
+        db.execute("""
+            CREATE TRIGGER reject_token BEFORE INSERT ON tokens
+            BEGIN SELECT RAISE(ABORT, '시험 저장 실패'); END
+        """)
+    make_set = org_api.canary.make_set
+
+    def outside_write_lock(*args, **kwargs):
+        with closing(sqlite3.connect(store.path, timeout=0)) as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.rollback()
+        return make_set(*args, **kwargs)
+
+    monkeypatch.setattr(org_api.canary, "make_set", outside_write_lock)
+    with make_client(store) as client:
+        request = {"placement": "crm", "n": 1, "with_link": True}
+        assert client.post("/api/v1/decoys", headers=auth, json=request).status_code == 503
+        assert client.post("/api/v1/decoys", headers=auth, json=request).status_code == 429
+        assert client.get("/api/v1/placements", headers=auth).json() == []
+    assert honey.list_tokens() == []
+    assert not list(org_api.canary.CANARY_DIR.glob("set-*"))
+
+
+def test_body_read_expires(capsys, monkeypatch):
+    store = org_api.OrgStore()
+    auth, _ = add_org(store, capsys, "alpha")
+    monkeypatch.setattr(org_api, "BODY_TIMEOUT", 0.02)
+
+    async def check():
+        async def body():
+            yield b"{"
+            await asyncio.Event().wait()
+
+        async with AsyncClient(transport=ASGITransport(app=make_client(store).app),
+                               base_url="http://testserver") as client:
+            response = await asyncio.wait_for(client.post("/api/v1/hits", headers=auth, content=body()), timeout=2)
+            assert response.status_code == 408
+
+    asyncio.run(check())
+
+
+def test_validation_errors_only_expose_fields_and_types(capsys):
+    store = org_api.OrgStore()
+    auth, _ = add_org(store, capsys, "alpha")
+    assert web.app.exception_handlers[web.RequestValidationError] is web.validation_error
+    with make_client(store) as client:
+        marker = "시험_비공개_값"
+        body = {**hit_body(token=marker), "evidence": {"ip": marker, marker: marker}}
+        response = client.post("/api/v1/hits", headers=auth, json=body)
+        assert response.status_code == 422
+        assert marker not in response.text
+        assert response.json()["detail"]
+        assert all(set(item) == {"loc", "type"} for item in response.json()["detail"])
+        assert ["body", "evidence", "ip"] in [item["loc"] for item in response.json()["detail"]]
+
+
+def test_webhook_queue_is_bounded_and_total_deadline_covers_dns(capsys, monkeypatch, caplog):
+    store = org_api.OrgStore()
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *args, **kwargs: [
+        (socket.AF_INET6, socket.SOCK_STREAM, 0, "", ("2000::1", 443, 0, 0)),
+    ])
+    auth, _ = add_org(store, capsys, "alpha", "--webhook", "https://hook.example.test")
+    org = store.authenticate(auth["Authorization"].split()[1])
+    dns_started = Event()
+    finish_dns = Event()
+
+    def pending_dns(*args, **kwargs):
+        dns_started.set()
+        finish_dns.wait(3)
+        return []
+
+    monkeypatch.setattr(socket, "getaddrinfo", pending_dns)
+    monkeypatch.setattr(org_api, "WEBHOOK_TIMEOUT", 0.3)
+    monkeypatch.setattr(store, "webhook_slots", BoundedSemaphore(1))
+    event = {"id": 1, "incident_id": "sample", "placement": "sample", "observed_at": "2000-01-01"}
+    with make_client(store):
+        try:
+            task = store.queue_webhook(org["id"], event)
+            assert dns_started.wait(1)
+            assert store.queue_webhook(org["id"], event) is None
+            task.result(timeout=1)
+            assert "새 전송을 건너뜁니다" in caplog.text
+            assert "웹훅 전송 실패" in caplog.text
+        finally:
+            finish_dns.set()
 

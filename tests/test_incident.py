@@ -123,3 +123,37 @@ def test_link_evidence_opt_in_and_expiry(setup, monkeypatch):
         with store.connect() as db:
             assert db.execute("SELECT COUNT(*) FROM org_hits WHERE evidence_sha256 IS NOT NULL").fetchone()[0] == 0
         assert ip.encode() not in store.path.read_bytes()
+
+
+def test_alert_incident_and_report_pagination_preserves_response_shapes(setup):
+    app, store, alpha, _ = setup
+    stamp = "2026-01-01T00:00:00.000000+00:00"
+    incident_id = "report-incident"
+    with TestClient(app) as client, store.connect() as db:
+        org_id = db.execute("SELECT id FROM orgs WHERE name = 'alpha'").fetchone()[0]
+        db.executemany("INSERT INTO org_placements VALUES (?, ?, ?)",
+                       [(incident_id, org_id, "report")] + [(f"p{i}", org_id, f"p{i:04}") for i in range(201)])
+        db.executemany("""INSERT INTO org_hits (placement_id, observed_at, received_at, kind)
+                          VALUES (?, ?, ?, 'data_seen')""",
+                       [(incident_id, stamp, stamp)] * 1001 + [(f"p{i}", stamp, stamp) for i in range(201)])
+        db.commit()
+        alerts = client.get("/api/v1/alerts", headers=alpha, params={"limit": 1000})
+        assert len(alerts.json()) == 1000 and alerts.headers["X-Next-Offset"] == "1000"
+        rest = client.get("/api/v1/alerts", headers=alpha, params={"offset": alerts.headers["X-Next-Offset"]})
+        assert len(rest.json()) == 200 and rest.json()[0]["id"] == alerts.json()[-1]["id"] + 1
+        assert client.get("/api/v1/alerts", headers=alpha, params={"limit": 1001}).status_code == 422
+        incidents = client.get("/api/v1/incidents", headers=alpha)
+        assert len(incidents.json()) == 200 and incidents.headers["X-Next-Offset"] == "200"
+        extra = client.get("/api/v1/incidents", headers=alpha, params={"offset": incidents.headers["X-Next-Offset"]})
+        assert len(extra.json()) == 2 and "X-Next-Offset" not in extra.headers
+        assert incidents.json()[-1]["placement"] < extra.json()[0]["placement"]
+
+        path = f"/api/v1/incidents/{incident_id}/report"
+        report = client.get(path, headers=alpha, params={"format": "json", "limit": 1000})
+        assert len(report.json()["timeline"]) == 1000 and report.headers["X-Next-Offset"] == "1000"
+        assert report.json()["summary"]["count"] == 1001
+        last = client.get(path, headers=alpha, params={"format": "json", "offset": report.headers["X-Next-Offset"]})
+        assert len(last.json()["timeline"]) == 1 and "X-Next-Offset" not in last.headers
+        assert last.json()["summary"] == report.json()["summary"]
+        markdown = client.get(path, headers=alpha, params={"limit": 1})
+        assert markdown.headers["X-Next-Offset"] == "1" and markdown.headers["Content-Type"].startswith("text/markdown")

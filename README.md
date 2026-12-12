@@ -1,5 +1,7 @@
 # Project MUD
 
+**한국어** | [English](README.en.md)
+
 **개인정보가 새어 나가도 쓸모없게 만드는 공개 도구입니다.**
 
 해커가 고객 정보를 훔쳐 가는 이유는 돈이 되기 때문입니다.
@@ -35,6 +37,18 @@ flowchart LR
 | 기업 연동 API | 회사 시스템이 미끼를 받아 가고, 감지 알림과 신고 자료를 받습니다. | [API 안내](docs/API.md), [사건 대응](docs/INCIDENT.md) |
 | 대시보드 | 측정 결과와 보안 공지를 한 화면에 보여 줍니다. | [대시보드](#대시보드) |
 | 관리자 화면 | 내 컴퓨터에서만 열리는 화면으로 작업을 실행합니다. | [관리자 화면 안내](docs/ADMIN.md) |
+
+## 브라우저에서 써 보기
+
+설치 없이 <https://project-mud-kr.github.io/project-mud/>에서 샘플 20건과 미끼 체험을 해 볼 수 있습니다.
+계산은 전부 내 브라우저 안에서 하고, 어디로도 자료를 보내지 않습니다.
+이 화면에서 만든 자료에는 누구나 확인할 수 있는 출처 표식이 들어갑니다. 실제 방어용 자료는 아래의 명령 도구로 만듭니다.
+
+## 개인정보 말고 다른 자료
+
+설정 파일 하나로 다른 분야의 가짜 자료도 만들고 미끼 행을 심을 수 있습니다.
+예시로 반도체 식각 공정 조건과 산업 설비 계측값을 넣어 두었습니다. 값은 전부 지어낸 것입니다.
+쓰는 법은 [docs/PROFILES.md](docs/PROFILES.md)에 있습니다.
 
 ## 구조
 
@@ -144,7 +158,7 @@ python -m mud canary lookup 받은주소@mail.내도메인.example
 
 ```sh
 python -m mud.org_api org-add 우리회사
-MUD_ENABLE_ORG_API=1 python -m uvicorn mud.web:app --host 127.0.0.1 --port 8087
+MUD_ENABLE_ORG_API=1 python -m uvicorn mud.web:app --host 127.0.0.1 --port 8087 --no-access-log
 ```
 
 ```sh

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>브라우저 도구 · Project MUD</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-row">
+      <strong class="brand">Project MUD</strong>
+      <button type="button" id="language" lang="en">English</button>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <h1 data-en="Synthetic records and decoys">가짜 기록과 미끼</h1>
+      <p data-en="See how synthetic records are made and how decoys can help trace a leak.">가짜 기록이 만들어지는 과정과 미끼로 유출 흔적을 알아채는 방법을 체험합니다.</p>
+    </div>
+
+    <section class="panel terms" aria-labelledby="terms-heading">
+      <h2 id="terms-heading" data-en="Terms of use">사용 조건</h2>
+      <ul>
+        <li data-en="Place the records only on systems you own or have permission to use.">본인 소유이거나 동의받은 시스템에만 둡니다.</li>
+        <li data-en="Never use the generated values to call, text, email, sign up or log in.">만든 값으로 전화·문자·메일·가입·로그인을 시도하지 않습니다.</li>
+        <li data-en="Never distribute or sell the records as real leaked data.">실제 유출 자료인 것처럼 퍼뜨리거나 팔지 않습니다.</li>
+      </ul>
+      <label class="consent">
+        <input id="consent" type="checkbox" autocomplete="off">
+        <span data-en="I agree to the terms of use.">사용 조건에 동의합니다.</span>
+      </label>
+    </section>
+
+    <div class="principles">
+      <section class="panel">
+        <h2 data-en="Mixing">섞기</h2>
+        <div class="diagram" aria-hidden="true">
+          <span data-en="Field rules">항목별 규칙</span><b>→</b><span data-en="Synthetic records">가짜 기록</span>
+        </div>
+        <p data-en="Draw values using field rules and use a shared value, such as a name, to keep related fields consistent.">항목마다 규칙에 맞춰 값을 뽑고, 이름과 이메일처럼 관련 있는 값은 서로 맞춰 만듭니다.</p>
+      </section>
+      <section class="panel">
+        <h2 data-en="Detecting">알아채기</h2>
+        <div class="diagram" aria-hidden="true">
+          <span data-en="Suspected file">의심 파일</span><b>→</b><span data-en="Ledger match">미끼 대장 대조</span>
+        </div>
+        <p data-en="Mix in decoys tied to a storage location. If their values appear in a suspected file, the ledger points to that location.">보관 위치에 연결한 미끼를 섞어 둡니다. 의심 자료에서 같은 값이 나오면 대장으로 어느 위치의 미끼인지 확인합니다.</p>
+      </section>
+    </div>
+
+    <section class="panel" aria-labelledby="sample-heading">
+      <div class="section-heading">
+        <h2 id="sample-heading" data-en="20 sample records">샘플 20건</h2>
+        <button type="button" id="sample-button" data-en="Make a new sample" disabled>다시 만들기</button>
+      </div>
+      <div class="table-wrap" role="region" aria-labelledby="sample-heading" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" data-en="Row">행</th>
+              <th scope="col" data-en="Name">이름</th>
+              <th scope="col" data-en="Gender">성별</th>
+              <th scope="col" data-en="Date of birth">생년월일</th>
+              <th scope="col" data-en="Phone">전화</th>
+              <th scope="col" data-en="Email">이메일</th>
+              <th scope="col" data-en="Province or city">시도</th>
+              <th scope="col" data-en="District">시군구</th>
+              <th scope="col" data-en="Masked ID">가린 주민번호</th>
+              <th scope="col" data-en="Account">계좌번호</th>
+              <th scope="col" data-en="Password">비밀번호</th>
+            </tr>
+          </thead>
+          <tbody id="sample-body"></tbody>
+        </table>
+      </div>
+      <p data-en="All values in the table are made up. Phone numbers and email addresses are partly hidden because a made-up value can match a real one by chance.">표의 값은 전부 지어낸 값입니다. 지어낸 값도 실제 번호나 주소와 우연히 같을 수 있어서 전화와 이메일은 일부를 가렸습니다.</p>
+      <p id="sample-status" class="status" role="status"></p>
+      <form id="download" autocomplete="off">
+        <div class="actions">
+          <label><span data-en="Base CSV row count">기본 CSV 건수</span>
+            <input id="rows" type="number" min="1" max="1000" value="100" required>
+          </label>
+          <button type="submit" id="download-button" data-en="Download base CSV" disabled>기본 CSV 내려받기</button>
+        </div>
+      </form>
+      <p data-en="The CSV is limited to 1,000 rows. For larger batches, use the repository's command-line tool.">CSV는 최대 1,000건까지 내려받을 수 있습니다. 대량 생성은 저장소의 명령 도구를 쓰세요.</p>
+      <p id="download-status" class="status" role="status"></p>
+      <noscript><p>이 도구를 쓰려면 자바스크립트가 필요합니다. JavaScript is required to use this tool.</p></noscript>
+    </section>
+
+    <section class="panel" aria-labelledby="plant-heading">
+      <h2 id="plant-heading" data-en="Try decoys">미끼 체험</h2>
+      <p data-en="Enter a storage location name to swap three of the rows above for decoys.">보관 위치 이름을 넣으면 위쪽 샘플 중 3건을 미끼로 바꿉니다.</p>
+      <form id="plant" autocomplete="off">
+        <div class="actions">
+          <label><span data-en="Storage location name">보관 위치 이름</span>
+            <input id="location" type="text" maxlength="120" required>
+          </label>
+          <button type="submit" id="plant-button" data-en="Mix in decoys" disabled>미끼 섞기</button>
+          <button type="button" id="answer-button" data-en="Show answer" disabled>정답 보기</button>
+        </div>
+      </form>
+      <p id="plant-status" class="status" role="status"></p>
+      <p id="answer-status" class="status" role="status"></p>
+      <div class="actions">
+        <button type="button" id="decoy-csv" data-en="Download CSV with decoys" disabled>미끼가 담긴 CSV 내려받기</button>
+        <button type="button" id="ledger" data-en="Download decoy ledger" disabled>미끼 대장 내려받기</button>
+      </div>
+      <p class="ledger-note" data-en="Keep the ledger private. You need it to check files, and anyone with a copy can identify the decoys.">미끼 대장은 대조할 때 필요합니다. 대장을 받은 사람도 미끼를 알아볼 수 있으니 따로 보관하세요.</p>
+
+      <h3 data-en="Check for decoy matches">미끼 대조하기</h3>
+      <form id="compare">
+        <div class="fields">
+          <label><span data-en="Decoy ledger (JSON)">미끼 대장 (JSON)</span>
+            <input id="ledger-file" type="file" accept=".json,application/json" required disabled>
+          </label>
+          <label><span data-en="Suspected data (CSV)">의심 자료 (CSV)</span>
+            <input id="csv-file" type="file" accept=".csv,text/csv" required disabled>
+          </label>
+        </div>
+        <div class="actions">
+          <button type="submit" id="compare-button" data-en="Check files" disabled>파일 대조</button>
+        </div>
+      </form>
+      <p data-en="An email or phone match counts once per decoy, regardless of the column name. Try it with the CSV and ledger you downloaded above.">이메일이나 전화가 일치하면 열 이름에 상관없이 미끼마다 한 번만 셉니다. 위에서 받은 CSV와 미끼 대장으로 체험할 수 있습니다.</p>
+      <p id="compare-status" class="status" role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="origin-heading">
+      <h2 id="origin-heading" data-en="Check if data came from this tool">이 도구로 만든 자료인지 확인</h2>
+      <p data-en="Choose a CSV in this tool’s format to see how many rows carry its public mark. The check needs at least 20 distinct rows to identify the source.">이 도구의 형식으로 저장한 CSV를 고르면 출처 표식이 맞는 행을 셉니다. 출처를 판정하려면 서로 다른 행이 20개 이상 필요합니다.</p>
+      <div class="fields">
+        <label><span data-en="CSV to check">확인할 CSV</span>
+          <input id="origin-file" type="file" accept=".csv,text/csv" disabled>
+        </label>
+      </div>
+      <p id="origin-status" class="status" role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="profiles-heading">
+      <h2 id="profiles-heading" data-en="Examples from other fields">다른 분야 예시</h2>
+      <p><span data-en="Process conditions and equipment readings can be generated the same way by defining the rules for each value and which values change together.">공정 조건과 설비 계측값도 같은 방식으로 만들 수 있습니다. 값마다 범위를 정하고 압력과 온도처럼 함께 달라지는 값을 연결합니다.</span> <a href="https://github.com/project-mud-kr/project-mud/blob/main/docs/PROFILES.md" rel="noreferrer" data-en="View examples by field">분야별 예시 보기</a></p>
+    </section>
+
+    <footer class="panel">
+      <h2 data-en="Limits and use">한계와 사용 조건</h2>
+      <p data-en="The data on this page is for demonstration and carries a public origin mark. For real defensive use, generate data with the repository’s command-line tool. Its records have no public mark and are checked with a secret key.">이 화면의 자료는 체험용이라 출처 표식이 들어 있습니다. 실제 방어용 자료는 저장소의 명령 도구로 만들며, 거기에는 공개 표식이 없고 비밀키로만 대조합니다.</p>
+      <p data-en="Anyone can reproduce the public mark. A match therefore indicates consistency with the tool’s format. All file checks run in your browser. The mark disappears if someone edits the account column, so it discourages careless misuse but proves nothing about an edited file.">공개 표식은 누구나 만들 수 있습니다. 판정은 자료에 이 도구의 표식이 있는지 보여 줍니다. 파일은 브라우저 안에서만 확인합니다. 계좌 칸을 고치면 표식이 사라집니다. 가벼운 악용을 줄이는 장치이며, 고친 파일에 대해서는 아무것도 증명하지 못합니다.</p>
+      <p class="footer-links"><a href="#terms-heading" data-en="Review the terms of use">사용 조건 다시 보기</a><a href="https://github.com/project-mud-kr/project-mud" rel="noreferrer" data-en="Source repository">소스 저장소</a></p>
+    </footer>
+  </main>
+</body>
+</html>
