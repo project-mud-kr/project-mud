@@ -347,7 +347,8 @@ def _profile_fields(spec, columns):
     return fields
 
 
-class _Layout:
+class RowLayout:
+    """공개 분포표와 열로 한 행의 값 형식을 정한다."""
     def __init__(self, spec, columns, profile):
         self.columns = columns
         available = _profile_fields(spec, columns) if profile else _people_fields(spec, columns)
@@ -590,6 +591,14 @@ def _check_words(digest):
     return " ".join(CHECK_WORDS[(prefix >> shift) & 31] for shift in (15, 10, 5, 0))
 
 
+def encode_row(layout, key, row, values):
+    """정해진 형식의 값 한 행을 고정 길이 정수 묶음으로 바꾼다."""
+    return b"".join(
+        ((start + secrets.randbelow(end - start) + _mask(key, row, i)) % SPACE).to_bytes(BYTES, "big")
+        for i, (start, end) in enumerate(layout.encode(values))
+    )
+
+
 def seal(source, store, keys, *, profile=None, drop_columns=(), drop_unsupported=False,
          check_out=None, n=SCRYPT_N, passphrase=None, show_words=None):
     """CSV의 지원 행을 묶고 남긴 행 수와 제외한 행 수를 돌려준다."""
@@ -608,7 +617,7 @@ def seal(source, store, keys, *, profile=None, drop_columns=(), drop_unsupported
             raise ValueError("--drop-columns에 입력 CSV에 없는 열이 있습니다.")
         columns = [name for name in names if name not in dropped]
         _check_columns(columns)
-        layout = _Layout(spec, columns, profile is not None)
+        layout = RowLayout(spec, columns, profile is not None)
         version = VERSION if passphrase is None else PASS_VERSION
         header = {"format": "mud-combo", "version": version, "model": "profile" if profile else "people",
                   "table_sha256": digest, "columns": columns, "salt": salt.hex(), "scrypt": settings}
@@ -626,16 +635,13 @@ def seal(source, store, keys, *, profile=None, drop_columns=(), drop_unsupported
                     excluded += 1
                     continue
                 try:
-                    intervals = layout.encode(row)
+                    encoded = encode_row(layout, key, kept, row)
                 except Unsupported:
                     excluded += 1
                     continue
                 if digest is not None:
                     writer.writerow(row[name] for name in columns)
-                outgoing.write(b"".join(
-                    ((start + secrets.randbelow(end - start) + _mask(key, kept, i)) % SPACE).to_bytes(BYTES, "big")
-                    for i, (start, end) in enumerate(intervals)
-                ))
+                outgoing.write(encoded)
                 kept += 1
             _write_header(outgoing, header, kept)
         if excluded and not drop_unsupported:
@@ -655,7 +661,10 @@ class _HashWriter:
         self.digest.update(text.encode("utf-8"))
 
 
-def _decode_row(layout, key, row, data):
+def decode_row(layout, key, row, data):
+    """고정 길이 정수 묶음에서 값 한 행을 푼다."""
+    if len(data) != layout.width * BYTES:
+        raise ValueError("묶음의 행 길이가 맞지 않습니다.")
     points = [(int.from_bytes(data[offset:offset + BYTES], "big") - _mask(key, row, i)) % SPACE
               for i, offset in enumerate(range(0, len(data), BYTES))]
     return layout.decode(points)
@@ -677,7 +686,7 @@ def open_store(store, output, keys, *, profile=None, check=None, passphrase=None
             raise ValueError("묶음을 만들 때와 같은 조각 지정 방식(--key-dir 또는 --keys)을 쓰세요.")
         spec, settings_path = _open_settings(header, profile)
         _check_paths((output,), [settings_path])
-        layout = _Layout(spec, header["columns"], header["model"] == "profile")
+        layout = RowLayout(spec, header["columns"], header["model"] == "profile")
         rows = int(header["rows"])
         row_bytes = layout.width * BYTES
         if os.fstat(incoming.fileno()).st_size - incoming.tell() != rows * row_bytes:
@@ -691,7 +700,7 @@ def open_store(store, output, keys, *, profile=None, check=None, passphrase=None
                     data = incoming.read(row_bytes)
                     if len(data) != row_bytes:
                         raise ValueError("묶음의 행을 끝까지 읽을 수 없습니다.")
-                    writer.writerow(_decode_row(layout, key, row, data))
+                    writer.writerow(decode_row(layout, key, row, data))
             digest = sha256(temporary) if expected is not None or show_words is not None else None
             if expected is not None and not hmac.compare_digest(digest[:16].encode("ascii"), expected):
                 if show_words is not None:
@@ -785,13 +794,13 @@ def selftest(rows=10_000, orders=200, *, n=SCRYPT_N):
         seal(source, store, pieces, n=n)
         with store.open("rb") as stream:
             header = _read_header(stream)
-            layout = _Layout(tables, header["columns"], False)
+            layout = RowLayout(tables, header["columns"], False)
             size = layout.width * BYTES
             chunks = [stream.read(size) for _ in range(int(header["rows"]))]
         start = perf_counter()
         key = _derive_key(wrong, bytes.fromhex(header["salt"]), header["scrypt"])
         for row, data in enumerate(chunks):
-            _decode_row(layout, key, row, data)
+            decode_row(layout, key, row, data)
         probe = perf_counter() - start
 
         seal(source, store, pieces, n=16)

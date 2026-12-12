@@ -143,13 +143,14 @@ def test_build_rejects_wrong_inputs(sealed, built, workdir, capsys, monkeypatch)
     assert '같은 식별값' in run(**{'--id-columns': ['name']})
 
 
-def test_miss_monitor_threshold(built, workdir, capsys):
+def test_miss_monitor_threshold(built, workdir, capsys, monkeypatch):
     assert not honeycheck.miss_burst([100.0] * 19, 100.0)
     assert honeycheck.miss_burst([100.0] * 20, 100.0)
     assert not honeycheck.miss_burst([100.0] * 20, 700.0)
     assert honeycheck.miss_burst([1.0, 2.0, 3.0], 3.0, window=2.5, threshold=3)
     assert not honeycheck.miss_burst([1.0, 2.0, 3.0], 3.0, window=2.0, threshold=3)
 
+    monkeypatch.setattr(honeycheck, 'time', lambda: 1000.0006)
     log = workdir / 'misses.jsonl'
     checker = honeycheck.Checker(built['ledger.json'], built['check.key'], log=log, threshold=5)
     for number in range(4):

@@ -32,9 +32,13 @@ def normalize(value):
     return re.sub(r'[\s-]', '', value).lower()
 
 
-def _digest(check_key, column, value):
+def identifier_digest(check_key, column, value):
+    """정규화한 식별값의 확인기 대장용 해시를 만든다."""
     # 칸 이름과 값에 길이를 붙여 이어서 둘의 경계가 섞이지 않게 한다.
     return hmac.digest(check_key, bytes(keymix._encoded([column, normalize(value)])), 'sha256').hex()
+
+
+_digest = identifier_digest
 
 
 def _roster(store, key, columns):
@@ -75,10 +79,10 @@ def build(store, key_dir, real_key_file, columns, out, check_key_file, map_out, 
         raise ValueError('확인기 전용 키는 묶음의 키와 달라야 합니다.')
 
     def digests(key):
-        return [_digest(check_key, name, value)
+        return [identifier_digest(check_key, name, value)
                 for row in _roster(store, key, columns) for name, value in zip(columns, row)]
 
-    blank = {_digest(check_key, name, '') for name in columns}
+    blank = {identifier_digest(check_key, name, '') for name in columns}
     real = set(digests(real_key))
     lists, names = {}, {}
     for path, key in others:
@@ -128,7 +132,7 @@ class Checker:
             if listed.get('format') != FORMAT + '-known' or listed.get('columns') != self.columns:
                 raise ValueError('진짜 명단 해시 파일이 이 대장과 맞지 않습니다.')
             self._known = frozenset(listed['values'])
-        self._blank = {_digest(self._check_key, name, '') for name in self.columns}
+        self._blank = {identifier_digest(self._check_key, name, '') for name in self.columns}
         self._log = log
         self.window, self.threshold = window, threshold
         self._misses = deque(maxlen=threshold)
@@ -140,7 +144,7 @@ class Checker:
         """
         if column not in self.columns:
             raise ValueError('대장을 만들 때 고르지 않은 칸입니다.')
-        digest = _digest(self._check_key, column, value)
+        digest = identifier_digest(self._check_key, column, value)
         # 세 결과가 같은 길을 지난다. 조회 두 번과 기록 한 줄을 항상 한다.
         label = self._labels.get(digest, '')
         known = digest in self._known
@@ -152,7 +156,7 @@ class Checker:
             self._misses.append(now)
         if self._log is not None:
             # 기록에는 시각, 결과, 칸 이름, 꼬리표만 적는다. 값과 접속 주소는 적지 않는다.
-            line = json.dumps({'time': round(now, 3), 'result': result, 'column': column, 'label': label})
+            line = json.dumps({'time': now, 'result': result, 'column': column, 'label': label})
             # ponytail: 요청마다 한 줄씩 늘어난다. 기록이 커지면 날짜별로 파일을 나눈다.
             with self._log.open('a', encoding='utf-8', newline='\n') as stream:
                 stream.write(line + '\n')
