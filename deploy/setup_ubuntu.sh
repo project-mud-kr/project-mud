@@ -38,7 +38,7 @@ fi
 # 앱은 로그인할 수 없는 전용 계정으로 돌립니다.
 id mud >/dev/null 2>&1 || useradd --system --home "$APP" --shell /usr/sbin/nologin mud
 if [ -d "$APP/.git" ]; then
-  git -C "$APP" pull --ff-only
+  sudo -u mud git -C "$APP" pull --ff-only
 else
   git clone --depth 1 "$REPO" "$APP"
 fi
