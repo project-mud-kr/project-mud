@@ -655,6 +655,12 @@ class _HashWriter:
         self.digest.update(text.encode("utf-8"))
 
 
+def _decode_row(layout, key, row, data):
+    points = [(int.from_bytes(data[offset:offset + BYTES], "big") - _mask(key, row, i)) % SPACE
+              for i, offset in enumerate(range(0, len(data), BYTES))]
+    return layout.decode(points)
+
+
 def open_store(store, output, keys, *, profile=None, check=None, passphrase=None, show_words=None):
     """묶음을 열어 CSV를 쓰고, 별도 확인값을 받은 경우 일치 여부를 확인한다."""
     _check_paths((output,), [store, DISTRIBUTIONS, *[p for p in (profile, check) if p is not None]])
@@ -685,9 +691,7 @@ def open_store(store, output, keys, *, profile=None, check=None, passphrase=None
                     data = incoming.read(row_bytes)
                     if len(data) != row_bytes:
                         raise ValueError("묶음의 행을 끝까지 읽을 수 없습니다.")
-                    points = [(int.from_bytes(data[offset:offset + BYTES], "big") - _mask(key, row, i)) % SPACE
-                              for i, offset in enumerate(range(0, row_bytes, BYTES))]
-                    writer.writerow(layout.decode(points))
+                    writer.writerow(_decode_row(layout, key, row, data))
             digest = sha256(temporary) if expected is not None or show_words is not None else None
             if expected is not None and not hmac.compare_digest(digest[:16].encode("ascii"), expected):
                 if show_words is not None:
@@ -776,7 +780,20 @@ def selftest(rows=10_000, orders=200, *, n=SCRYPT_N):
         open_store(store, output, wrong)
         biased_auc = _auc(biased, pl.read_csv(output, schema=schema))
 
+        # 후보 하나를 시험하는 비용: 키 늘리기(scrypt) 한 번과 앞 8행 풀기. 파일 쓰기는 뺀다.
         original.head(8).write_csv(source)
+        seal(source, store, pieces, n=n)
+        with store.open("rb") as stream:
+            header = _read_header(stream)
+            layout = _Layout(tables, header["columns"], False)
+            size = layout.width * BYTES
+            chunks = [stream.read(size) for _ in range(int(header["rows"]))]
+        start = perf_counter()
+        key = _derive_key(wrong, bytes.fromhex(header["salt"]), header["scrypt"])
+        for row, data in enumerate(chunks):
+            _decode_row(layout, key, row, data)
+        probe = perf_counter() - start
+
         seal(source, store, pieces, n=16)
         variants = []
         for order in islice(permutations(pieces), 1, orders + 1):
@@ -788,6 +805,8 @@ def selftest(rows=10_000, orders=200, *, n=SCRYPT_N):
         "roundtrip": roundtrip, "format_errors": errors, "plaintext_hits": plain_hits,
         "matched_auc": matched_auc, "biased_auc": biased_auc, "open_seconds": elapsed,
         "permutations": math.factorial(len(pieces)), "serial_seconds": elapsed * math.factorial(len(pieces)),
+        "probe_rows": len(chunks), "probe_seconds": probe,
+        "probe_serial_seconds": probe * math.factorial(len(pieces)),
     }
 
 

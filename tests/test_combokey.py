@@ -280,3 +280,5 @@ def test_synthetic_distinguishing_experiment():
     assert 0.39 <= results["matched_auc"] <= 0.61
     assert results["biased_auc"] >= results["matched_auc"] + 0.12
     assert results["open_seconds"] > 0 and results["permutations"] == 3_628_800
+    assert results["probe_rows"] == 8 and results["probe_seconds"] > 0
+    assert results["probe_serial_seconds"] == results["probe_seconds"] * 3_628_800
