@@ -14,6 +14,10 @@ if [ -z "$DOMAIN" ]; then
 fi
 
 export DEBIAN_FRONTEND=noninteractive
+# 새 서버는 처음 켜질 때 자동 업데이트가 돕니다. 끝날 때까지 기다립니다.
+command -v cloud-init >/dev/null && cloud-init status --wait >/dev/null || true
+while pgrep -x apt-get >/dev/null || pgrep -x dpkg >/dev/null || pgrep -f 'bin/unattended-upgrade( |$)' >/dev/null; do sleep 5; done
+echo 'DPkg::Lock::Timeout "300";' > /etc/apt/apt.conf.d/90mud-lock-wait
 apt-get update -q
 apt-get install -yq python3-venv git curl gpg ufw debian-keyring debian-archive-keyring apt-transport-https
 
