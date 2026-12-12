@@ -19,10 +19,10 @@
       <span class="tile-note">계산 결과가 올라오면 표시됩니다</span>{% endif %}
     </li>
     <li class="tile">
-      <span class="tile-label">가짜와 진짜를 가려내기 어려운 정도</span>
+      <span class="tile-label">분류 프로그램이 가짜를 가려내기 어려운 정도</span>
       {% if summary.auc is not none %}
       <strong class="tile-value">{{ '%.2f' | format(summary.auc) }}</strong>
-      <span class="tile-note">구별 점수. 0.5면 동전 던지기 수준, 1이면 완벽하게 가려냄</span>
+      <span class="tile-note">구별 점수. 0.5면 동전 던지기 수준, 1이면 완벽하게 가려냄. 가짜 묶음끼리 잰 값이며 진짜 개인정보로 잰 값은 아님</span>
       {% else %}<strong class="tile-value muted">아직 없음</strong>
       <span class="tile-note">구별 시험 결과가 올라오면 표시됩니다</span>{% endif %}
     </li>
