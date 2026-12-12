@@ -45,11 +45,40 @@ def test_safe_parquet_and_uniform_csv(workdir):
         assert all(count == 0 for count in report['violations'].values())
     first = pl.read_parquet(weighted / 'chunk-000000.parquet')
     second = pl.read_csv(uniform / 'chunk-000000.csv')
-    domains = read_json(DISTRIBUTIONS)['email_domains']['values']
     for frame in (first, second):
-        assert set(frame['email'].str.split('@').list.last()).issubset(domains)
+        assert set(frame['email'].str.split('@').list.last()) == {'example.com'}
     assert int(first['person_id'][0]) != int(second['person_id'][0])
     assert first['email'][0] != second['email'][0]
+
+
+def test_email_settings_from_config_and_cli(workdir, monkeypatch):
+    config = workdir / 'distributions.json'
+    tables = read_json(DISTRIBUTIONS)
+    tables.update(service_domain='test.mail.example', public_mail_share=0.25)
+    write_json(config, tables)
+    monkeypatch.setattr(generator, 'DISTRIBUTIONS', config)
+    monkeypatch.setattr(validator, 'DISTRIBUTIONS', config)
+    monkeypatch.setattr('mud.storage.DATA', workdir)
+
+    directory = workdir / 'config'
+    generate(directory, rows=200, chunk_size=63)
+    report = validate(directory, workdir / 'validation.json')
+    assert report['passed'], report['violations']
+    frame = pl.read_parquet(directory / 'chunk-*.parquet')
+    domains = frame['email'].str.split('@').list.last()
+    assert (domains == 'test.mail.example').sum() == 150
+    assert domains.filter(domains != 'test.mail.example').is_in(list(tables['email_domains']['values'])).all()
+    with pytest.raises(ValueError, match='설정'):
+        generate(directory, rows=200, chunk_size=63, public_mail_share=0)
+
+    assert generator.main(['--dataset', 'override', '--rows', '200', '--chunk-size', '63',
+                           '--service-domain', 'CUSTOM.EXAMPLE', '--public-mail-share', '0']) == 0
+    override = workdir / 'override'
+    frame_override = pl.read_parquet(override / 'chunk-*.parquet')
+    assert set(frame_override['email'].str.split('@').list.last()) == {'custom.example'}
+    assert frame.drop('email').equals(frame_override.drop('email'))
+    assert frame['email'].str.split('@').list.first().equals(frame_override['email'].str.split('@').list.first())
+    assert validate(override, workdir / 'validation.json')['passed']
 
 
 def test_marked_csv_keeps_empty_mask(workdir):

@@ -84,7 +84,11 @@ def test_errors_hide_exception_details(workspace, monkeypatch, capsys):
 
 def test_records_return_at_most_fifty_and_keep_mask(workspace):
     inline = mcp_server.generate_records(50, seed=34)
+    assert {row['email'].split('@')[1] for row in inline['records']} == {'example.com'}
     assert inline == mcp_server.generate_records(50, seed=34)
+    mixed = mcp_server.generate_records(50, seed=34, service_domain='mail.example', public_mail_share=0.2)
+    assert sum(row['email'].endswith('@mail.example') for row in mixed['records']) == 40
+    assert 'service_domain' in mcp_server.generate_records(1, service_domain='https://mail.example')['error']
     assert len(inline["records"]) == inline["rows"] == 50
     assert all(record["rrn_masked"].endswith("******") for record in inline["records"])
     assert "저장할 폴더" in mcp_server.generate_records(51)["error"]

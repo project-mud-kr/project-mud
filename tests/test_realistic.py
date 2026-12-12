@@ -1,10 +1,11 @@
+import hashlib
 import re
 
 import polars as pl
 import pytest
 
 from mud import generator
-from mud.generator import DISTRIBUTIONS, DOMAINS, dubeolsik, generate, sample_chunk
+from mud.generator import DISTRIBUTIONS, dubeolsik, generate, sample_chunk
 from mud.storage import read_json, sha256, write_json
 from mud.validator import LEGACY_DISTRIBUTION_SHA256, PREVIOUS_DISTRIBUTION_SHA256, validate
 
@@ -14,7 +15,7 @@ def test_realistic_values_are_reproducible():
     frame = sample_chunk(4_000, 0, 55, tables)
     assert frame.equals(sample_chunk(4_000, 0, 55, tables, style='realistic'))
 
-    markers = re.compile(r'test|mud|sample_|example\.', re.IGNORECASE)
+    markers = re.compile(r'test|mud|sample_', re.IGNORECASE)
     forbidden = re.compile(r'(?<!\d)(?:\d{6}-?\d{7}|\d{4}(?:[- ]?\d{4}){3})(?!\d)')
     assert all(not markers.search(str(value)) and not forbidden.search(str(value))
                for row in frame.iter_rows() for value in row)
@@ -32,7 +33,7 @@ def test_realistic_values_are_reproducible():
     tails = set()
     for email, birth in frame.select('email', 'birth_date').iter_rows():
         local, domain = email.split('@')
-        assert domain in tables['email_domains']['values']
+        assert domain == 'example.com'
         match = re.fullmatch(r'[a-z]+(?:[._][a-z]+)?(\d{2,4}|\.\d{4})?', local)
         assert match
         digits = match[1] or ''
@@ -40,6 +41,32 @@ def test_realistic_values_are_reproducible():
         if len(digits) in (2, 4, 5):
             assert digits == birth.strftime({2: '%y', 4: '%Y', 5: '.%m%d'}[len(digits)])
     assert tails == {0, 2, 3, 4, 5}
+
+
+@pytest.mark.parametrize(('style', 'method', 'digest'), [
+    ('realistic', 'weighted', 'fc7344cc7e9d8b80ca5f2c75c0b7b95ae7a02dfba3ec4c97f62d78bb130c0db2'),
+    ('realistic', 'uniform', '911f83e4a855bc317ff586a5edc7024390f15779265fa5e10047c273c38151cc'),
+    ('marked', 'weighted', '49ad7ad5ee59342f0c5505dfe9d33b10658e377e6f543ffd541d06b12ab420ad'),
+    ('marked', 'uniform', '13877f858ed463651bc31e2ba1bf5ef28dabbf71d7c8e66c5994a063acb2e052'),
+])
+def test_legacy_email_distribution_matches_original_csv(style, method, digest):
+    tables = read_json(DISTRIBUTIONS)
+    frame = sample_chunk(1_000, 0, 141, tables, method, style, public_mail_share=1)
+    assert hashlib.sha256(frame.write_csv().encode('utf-8')).hexdigest() == digest
+
+
+@pytest.mark.parametrize('domain', ['', 'localhost', 'https://example.com', 'a@example.com',
+                                    'example.com:25', '127.0.0.1', '-mail.example',
+                                    'a..example', 'a_b.example', 'a' * 64 + '.example', 'gmail.com'])
+def test_invalid_service_domain_is_rejected(domain):
+    with pytest.raises(ValueError, match='service_domain'):
+        sample_chunk(1, 0, 141, read_json(DISTRIBUTIONS), service_domain=domain)
+
+
+@pytest.mark.parametrize('share', [-0.1, 1.1, float('nan'), '0.5', True])
+def test_invalid_public_mail_share_is_rejected(share):
+    with pytest.raises(ValueError, match='public_mail_share'):
+        sample_chunk(1, 0, 141, read_json(DISTRIBUTIONS), public_mail_share=share)
 
 
 @pytest.mark.parametrize(('word', 'keys'), [
@@ -94,7 +121,7 @@ def test_marked_keeps_previous_formats(method, first_id, email_local):
     frame = sample_chunk(50, 0, 55, read_json(DISTRIBUTIONS), method=method, style='marked')
     assert frame['person_id'][0] == first_id
     assert frame['email'][0].split('@')[0] == email_local
-    assert all(email.split('@')[1] in DOMAINS for email in frame['email'])
+    assert set(frame['email'].str.split('@').list.last()) == {'example.com'}
     assert all(re.fullmatch(r'TEST-\d{4}-\d{4}', value) for value in frame['phone'])
     assert all(re.fullmatch(r'TEST-ACCT-\d{8}', value) for value in frame['account'])
     assert set(frame['gender']) == {'남', '여'}
@@ -121,7 +148,7 @@ def test_legacy_manifests_are_read(workdir, monkeypatch, style):
     tables['as_of'] = '2025-01-01'
     write_json(config, tables)
     monkeypatch.setattr(generator, 'DISTRIBUTIONS', config)
-    generate(workdir, rows=10, style=style)
+    generate(workdir, rows=10, style=style, public_mail_share=1)
     chunk_path = workdir / 'chunk-000000.parquet'
     pl.read_parquet(chunk_path).drop('gender', 'rrn_masked', 'password').write_parquet(chunk_path)
     manifest_path = workdir / 'manifest.json'

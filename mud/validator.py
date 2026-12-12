@@ -5,7 +5,7 @@ import polars as pl
 
 from .generator import (DISTRIBUTIONS, DOMAINS, LEGACY_SCHEMA, MANIFEST_VERSION, SCHEMA, STYLES,
                         account_groups, age_ranges, chunk_path, chunk_sizes, dataset_lock, distribution_snapshot,
-                        email_stems, masked_rrn, person_id_start, probabilities, reference_date)
+                        email_settings, email_stems, masked_rrn, person_id_start, probabilities, reference_date)
 from .storage import read_json, sha256, write_json
 
 
@@ -22,7 +22,17 @@ LEGACY_DISTRIBUTION_SHA256 = '8bcd10c5f028a9e3b0990932fc3696360137b62be7d5d92eed
 PREVIOUS_DISTRIBUTION_SHA256 = '91c203289d7afcf617626ea1d1ae34d7bdc9df2c8eef72d074de78b975e3e02c'
 
 
-def _realistic_checks(tables, first_id):
+def _email_domains(tables, style, *, service_domain=None, public_mail_share=None):
+    domain, share = email_settings(tables, service_domain=service_domain, public_mail_share=public_mail_share)
+    domains = [domain] if share < 1 else []
+    if share > 0:
+        domains.extend(tables['email_domains']['values'] if style == 'realistic' else DOMAINS)
+    return domains
+
+
+def _realistic_checks(tables, first_id, domains=None):
+    if domains is None:
+        domains = _email_domains(tables, 'realistic')
     email = pl.col('email').str.splitn('@', 2)
     local, domain = email.struct.field('field_0'), email.struct.field('field_1')
     stem = local.str.extract(EMAIL_LOCAL_PATTERN, 1)
@@ -42,7 +52,7 @@ def _realistic_checks(tables, first_id):
     return {
         'person_id': ~pl.col('person_id').str.contains(r'^[1-9][0-9]{7,9}$'),
         'person_id_sequence': pl.col('person_id') != (pl.int_range(pl.len()) + first_id).cast(pl.String),
-        'email': (stem.is_null() | ~domain.is_in(list(tables['email_domains']['values'])).fill_null(False)
+        'email': (stem.is_null() | ~domain.is_in(domains).fill_null(False)
                   | ~pl.any_horizontal(stem == value for value in email_stems(surname, given)).fill_null(False)),
         'email_birth_date': date_tail & ~(tail == birth.dt.strftime('%y')) & ~(tail == birth.dt.strftime('%Y'))
                             & ~(tail == birth.dt.strftime('.%m%d')),
@@ -70,8 +80,9 @@ def _new_field_checks(style):
     return checks
 
 
-def _chunk_checks(frame, tables, style, method, first_id, as_of):
-    strings = [pl.col(name) for name, dtype in frame.schema.items() if dtype == pl.String]
+def _chunk_checks(frame, tables, style, method, first_id, as_of, domains=None):
+    strings = [pl.col(name) if name != 'email' else pl.col(name).str.splitn('@', 2).struct.field('field_0')
+               for name, dtype in frame.schema.items() if dtype == pl.String]
     numeric = [pl.col(name).cast(pl.String) for name, dtype in frame.schema.items() if dtype.is_numeric()]
     checks = {
         key: pl.any_horizontal([column.str.contains(pattern) for column in strings])
@@ -97,11 +108,13 @@ def _chunk_checks(frame, tables, style, method, first_id, as_of):
         checks.update(_new_field_checks(style))
     if schema in (SCHEMA, LEGACY_SCHEMA):
         if style == 'realistic':
-            checks.update(_realistic_checks(tables, first_id))
+            checks.update(_realistic_checks(tables, first_id, domains))
         else:
-            domains = '|'.join(map(re.escape, DOMAINS))
+            if domains is None:
+                domains = _email_domains(tables, style)
+            domain_pattern = '|'.join(map(re.escape, domains))
             local = r'sample_[0-9]{9}' if method == 'uniform' else r'mud\.[0-9]{8}'
-            format_checks = {'person_id': r'^MUD-[0-9]{8,9}$', 'email': rf'^{local}@(?:{domains})$',
+            format_checks = {'person_id': r'^MUD-[0-9]{8,9}$', 'email': rf'^{local}@(?:{domain_pattern})$',
                              'phone': r'^TEST-[0-9]{4}-[0-9]{4}$', 'account': r'^TEST-ACCT-[0-9]{8}$'}
             checks.update({name: ~pl.col(name).str.contains(pattern) for name, pattern in format_checks.items()})
     if frame.schema.get('birth_date') == pl.Date and frame.schema.get('age') == pl.Int64:
@@ -138,6 +151,10 @@ def _inspect(directory):
         raise ValueError('데이터 목록 설정을 읽을 수 없습니다.')
 
     tables, distribution_digest = distribution_snapshot(DISTRIBUTIONS)
+    # 이메일 설정이 없는 기존 목록에는 이전 도메인만 들어 있다.
+    domains = _email_domains(
+        tables, style, service_domain=settings.get('service_domain'), public_mail_share=settings.get('public_mail_share', 1),
+    )
     expected_schema = SCHEMA if version == MANIFEST_VERSION else LEGACY_SCHEMA
     sizes = chunk_sizes(rows_expected, size)
     keys = ['person_id', 'name', 'birth_date', 'sigungu']
@@ -146,7 +163,7 @@ def _inspect(directory):
     base_id = 0
     if style == 'realistic':
         base_id = person_id_start(settings['seed'], method)
-        counts.update(dict.fromkeys((*_realistic_checks(tables, base_id), 'marker'), 0))
+        counts.update(dict.fromkeys((*_realistic_checks(tables, base_id, domains), 'marker'), 0))
     else:
         counts['mobile_pattern'] = 0
     if expected_schema == SCHEMA:
@@ -187,7 +204,7 @@ def _inspect(directory):
                 schema_matches = dict(frame.schema) == expected_schema
                 if not schema_matches:
                     violations['schema'] = 1
-                count = _chunk_checks(frame, tables, style, method, base_id + index * size, as_of)
+                count = _chunk_checks(frame, tables, style, method, base_id + index * size, as_of, domains)
                 violations.update({name: value for name, value in count.items() if value})
                 if schema_matches:
                     parts.append(frame.select(keys))

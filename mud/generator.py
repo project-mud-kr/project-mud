@@ -2,6 +2,7 @@ import hashlib
 import json
 import multiprocessing as mp
 import os
+import re
 from calendar import monthrange
 from contextlib import contextmanager
 from datetime import date
@@ -15,6 +16,7 @@ from .storage import CONFIGS, read_json, sha256, write_json
 
 
 DOMAINS = ('example.com', 'example.net', 'example.org')
+DEFAULT_SERVICE_DOMAIN = 'example.com'
 STYLES = ('realistic', 'marked')
 DISTRIBUTIONS = CONFIGS / 'distributions.json'
 LEGACY_SCHEMA = {
@@ -27,9 +29,31 @@ SCHEMA = {**LEGACY_SCHEMA, 'gender': pl.String, 'rrn_masked': pl.String, 'passwo
 MANIFEST_VERSION = 2
 
 
+class EmailSettingsError(ValueError):
+    """이메일 설정에서 발견한 잘못된 값."""
+
+
 def distribution_snapshot(path):
     content = path.read_bytes()
     return json.loads(content), hashlib.sha256(content).hexdigest()
+
+
+def email_settings(tables, *, service_domain=None, public_mail_share=None):
+    if service_domain is None:
+        service_domain = tables.get('service_domain', DEFAULT_SERVICE_DOMAIN)
+    if public_mail_share is None:
+        public_mail_share = tables.get('public_mail_share', 0)
+    label = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+    if (not isinstance(service_domain, str) or len(service_domain) > 253
+            or not re.fullmatch(rf'{label}(?:\.{label})+', service_domain, re.IGNORECASE | re.ASCII)
+            or service_domain.rsplit('.', 1)[1].isdigit()):
+        raise EmailSettingsError('service_domain에는 점으로 구분한 도메인 이름을 입력하세요.')
+    service_domain = service_domain.lower()
+    if type(public_mail_share) not in (int, float) or not 0 <= public_mail_share <= 1:
+        raise EmailSettingsError('public_mail_share에는 0부터 1까지의 비율을 입력하세요.')
+    if public_mail_share != 1 and service_domain in tables.get('email_domains', {}).get('values', {}):
+        raise EmailSettingsError('service_domain에는 서비스에서 운영하는 도메인을 입력하세요.')
+    return service_domain, public_mail_share
 
 
 def reference_date(value):
@@ -204,7 +228,7 @@ def _realistic_fields(frame, tables, sample, rng, rows, start, seed, method):
     return frame.with_columns(
         person_id=(pl.int_range(start, start + rows) + person_id_start(seed, method)).cast(pl.String),
         _email_stem=stem,
-        email=pl.concat_str(stem, tail, pl.lit('@'), '_domain'),
+        _email_local=pl.concat_str(stem, tail),
         phone=pl.concat_str(pl.lit('010-'), _digits(pl.col('_phone1'), 4), pl.lit('-'), _digits(pl.col('_phone2'), 4)),
         account=pl.coalesce(accounts),
     )
@@ -220,17 +244,19 @@ def _marked_fields(frame, sample, rng, rows, start, method):
     )
     return frame.with_columns(
         person_id=pl.concat_str(pl.lit('MUD-'), serial_text),
-        email=pl.concat_str(pl.lit('sample_' if uniform else 'mud.'), serial_text, pl.lit('@'), '_domain'),
+        _email_local=pl.concat_str(pl.lit('sample_' if uniform else 'mud.'), serial_text),
         phone=pl.concat_str(pl.lit('TEST-'), _digits(pl.col('_phone1'), 4), pl.lit('-'), _digits(pl.col('_phone2'), 4)),
         account=pl.concat_str(pl.lit('TEST-ACCT-'), _digits(pl.col('_account'), 8)),
     )
 
 
-def sample_chunk(rows, start, seed, tables, method='weighted', style='realistic'):
+def sample_chunk(rows, start, seed, tables, method='weighted', style='realistic', *,
+                 service_domain=None, public_mail_share=None):
     if style not in STYLES:
         raise ValueError('생성 형식은 realistic 또는 marked여야 합니다.')
     if style == 'marked' and not set(tables['domains']['values']).issubset(DOMAINS):
         raise ValueError('marked에는 예약된 예시 이메일 도메인만 설정할 수 있습니다.')
+    domain, share = email_settings(tables, service_domain=service_domain, public_mail_share=public_mail_share)
     rng = np.random.default_rng(seed)
 
     def sample(key, dtype=str):
@@ -275,8 +301,15 @@ def sample_chunk(rows, start, seed, tables, method='weighted', style='realistic'
             rrn_masked=pl.lit(''),
             password=pl.concat_str(pl.lit('TEST-PW-'), _digits(pl.int_range(start + 1, start + rows + 1), 8)),
         )
+    # 기존 추첨 순서를 지킨 뒤, 지정한 비율만큼 이전 도메인을 남긴다.
+    email_domain = pl.col('_domain') if share == 1 else pl.lit(domain)
+    if 0 < share < 1:
+        count = round((start + rows) * share) - round(start * share)
+        keep = pl.Series(rng.permutation(rows) < count)
+        email_domain = pl.when(keep).then(pl.col('_domain')).otherwise(email_domain)
     return frame.with_columns(
         name=pl.concat_str('_surname', '_first', '_last'),
+        email=pl.concat_str('_email_local', pl.lit('@'), email_domain),
         last_order_category=pl.when(pl.col('order_count') == 0).then(pl.lit('없음')).otherwise(pl.col('_category')),
     ).select(list(SCHEMA))
 
@@ -324,7 +357,8 @@ def _write_chunk(task):
 
 
 def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
-             output_format='parquet', method='weighted', style='realistic'):
+             output_format='parquet', method='weighted', style='realistic', *,
+             service_domain=None, public_mail_share=None):
     if not 0 < rows < 100_000_000 or chunk_size < 1 or workers < 1 or seed < 0:
         raise ValueError('행 수는 1~99,999,999이며 청크 크기와 워커는 양수, 시드는 0 이상이어야 합니다.')
     if output_format not in ('parquet', 'csv') or method not in ('weighted', 'uniform'):
@@ -332,11 +366,16 @@ def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
     if style not in STYLES:
         raise ValueError('생성 형식은 realistic 또는 marked여야 합니다.')
     tables, distribution_digest = distribution_snapshot(DISTRIBUTIONS)
+    domain, share = email_settings(tables, service_domain=service_domain, public_mail_share=public_mail_share)
+    tables.update(service_domain=domain, public_mail_share=share)
     as_of = reference_date(tables['as_of'])
     _birth_bounds(as_of, age_ranges(tables['age_bands']['values']), style)
     settings = {'version': MANIFEST_VERSION, 'rows': rows, 'chunk_size': chunk_size, 'seed': seed,
                 'format': output_format, 'method': method, 'style': style, 'as_of': as_of.isoformat(),
                 'distribution_sha256': distribution_digest}
+    # 비율이 1이면 이전 설정으로 같은 청크와 목록을 만들고 이어서 쓸 수 있다.
+    if share != 1:
+        settings.update(service_domain=domain, public_mail_share=share)
     sizes = chunk_sizes(rows, chunk_size)
     seeds = np.random.SeedSequence(seed).spawn(len(sizes))
     manifest_path = directory / 'manifest.json'
@@ -375,3 +414,34 @@ def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
                 write_json(manifest_path, manifest)
     return {'rows': rows, 'chunks': len(sizes), 'written_chunks': len(tasks),
             'reused_chunks': len(sizes) - len(tasks), 'format': output_format}
+
+
+def main(argv=None):
+    import argparse
+
+    from .__main__ import _dataset_name
+    from .storage import DATA
+
+    parser = argparse.ArgumentParser(description='합성 고객 자료를 만들거나 이어서 만듭니다.')
+    parser.add_argument('--dataset', type=_dataset_name, default='sample')
+    parser.add_argument('--rows', type=int, default=100_000)
+    parser.add_argument('--chunk-size', type=int, default=100_000)
+    parser.add_argument('--seed', type=int, default=141)
+    parser.add_argument('--workers', type=int, default=1)
+    parser.add_argument('--format', dest='output_format', choices=('parquet', 'csv'), default='parquet')
+    parser.add_argument('--method', choices=('weighted', 'uniform'), default='weighted')
+    parser.add_argument('--style', choices=STYLES, default='realistic')
+    parser.add_argument('--service-domain', help='이메일에 쓸 서비스 도메인')
+    parser.add_argument('--public-mail-share', type=float, help='이전 도메인을 쓸 비율 (0~1)')
+    options = vars(parser.parse_args(argv))
+    directory = DATA / options.pop('dataset')
+    try:
+        report = generate(directory, **options)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f'실행 실패: {exc}\n')
+    print(f"{report['rows']:,}행 · 새 청크 {report['written_chunks']}개 · 재사용 {report['reused_chunks']}개")
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
