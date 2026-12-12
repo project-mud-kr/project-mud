@@ -7,10 +7,10 @@ RUN python -m pip install --no-cache-dir -r requirements.txt \
     && groupadd --gid 10001 mud \
     && useradd --uid 10001 --gid mud --no-create-home mud
 
-COPY mud/__init__.py mud/storage.py mud/web.py ./mud/
+COPY mud/*.py ./mud/
 COPY mud/templates/ ./mud/templates/
 COPY mud/static/ ./mud/static/
 COPY configs/official_services.json ./configs/
 USER mud
 EXPOSE 8087
-CMD ["python", "-m", "uvicorn", "mud.web:app", "--host", "0.0.0.0", "--port", "8087", "--no-access-log"]
+CMD ["python", "-m", "uvicorn", "mud.web:app", "--host", "0.0.0.0", "--port", "8087", "--no-access-log", "--no-server-header", "--limit-concurrency", "100"]

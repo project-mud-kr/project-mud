@@ -12,7 +12,7 @@ def _dataset_name(value):
 
 
 # 자체 명령 체계를 가진 모듈은 첫 단어로 골라 나머지를 그대로 넘긴다.
-_MODULE_COMMANDS = {'honeytoken': 'honeytoken', 'notices': 'collector', 'health': 'health'}
+_MODULE_COMMANDS = {'honeytoken': 'honeytoken', 'notices': 'collector', 'health': 'health', 'canary': 'canary'}
 
 
 def main(argv=None):
@@ -23,7 +23,7 @@ def main(argv=None):
         return import_module(f'.{_MODULE_COMMANDS[argv[0]]}', __package__).main(argv[1:]) or 0
 
     parser = argparse.ArgumentParser(description='한국형 합성 데이터 연구 도구',
-                                     epilog='추가 명령: honeytoken, notices(공지 수집), health(상태 확인)')
+                                     epilog='추가 명령: honeytoken, notices(공지 수집), health(상태 확인), canary(미끼 기록)')
     commands = parser.add_subparsers(dest='command', required=True)
 
     gen = commands.add_parser('generate', help='합성 데이터 생성 또는 재개')
@@ -34,6 +34,8 @@ def main(argv=None):
     gen.add_argument('--workers', type=int, default=1)
     gen.add_argument('--format', choices=('parquet', 'csv'), default='parquet')
     gen.add_argument('--method', choices=('weighted', 'uniform'), default='weighted')
+    gen.add_argument('--style', choices=('realistic', 'marked'), default='realistic',
+                     help='realistic: 실제 자료처럼 보이는 값, marked: TEST 표식이 붙은 교육용 값')
 
     check = commands.add_parser('validate', help='데이터 검증 및 집계')
     check.add_argument('--dataset', type=_dataset_name, default='sample')
@@ -60,7 +62,8 @@ def main(argv=None):
             from .generator import generate
 
             report = generate(DATA / args.dataset, rows=args.rows, chunk_size=args.chunk_size,
-                              seed=args.seed, workers=args.workers, output_format=args.format, method=args.method)
+                              seed=args.seed, workers=args.workers, output_format=args.format, method=args.method,
+                              style=args.style)
             print(f"{report['rows']:,}행 · 새 청크 {report['written_chunks']}개 · 재사용 {report['reused_chunks']}개")
         elif args.command == 'validate':
             from .validator import validate

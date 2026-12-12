@@ -49,7 +49,14 @@ def _client_id(request: Request) -> str:
     return hmac.digest(get_hmac_key(), message, "sha256").hex()[:8]
 
 
-def create_router(store: HoneytokenStore, *, requests_per_minute: int = 30) -> APIRouter:
+def _quietly(on_hit, token, ip, user_agent):
+    try:
+        on_hit(token, ip=ip, user_agent=user_agent)
+    except Exception:  # 뒤처리 실패가 응답을 바꾸면 안 된다.
+        _LOGGER.error("미끼 감지의 뒤처리(증거 기록·알림)에 실패했습니다.")
+
+
+def create_router(store: HoneytokenStore, *, requests_per_minute: int = 30, on_hit=None) -> APIRouter:
     router = APIRouter()
     limiter = _RateLimiter(requests_per_minute)
 
@@ -65,7 +72,12 @@ def create_router(store: HoneytokenStore, *, requests_per_minute: int = 30) -> A
                 return response
             # 저장소 작업과 대기를 함께 시작해 토큰 상태에 따른 응답 시간 차이를 줄인다.
             delay = asyncio.create_task(asyncio.sleep(_RESPONSE_DELAY_SECONDS))
-            await asyncio.to_thread(store.record, token)
+            hit = await asyncio.to_thread(store.record, token)
+            if hit and on_hit is not None:
+                # 증거 기록과 알림은 응답과 따로 돌린다. 진짜 미끼와 없는 주소의 응답 시간·결과가 같아야 한다.
+                asyncio.get_running_loop().run_in_executor(
+                    None, _quietly, on_hit, token, request.client.host if request.client else None,
+                    request.headers.get("user-agent"))
         except MissingHmacKey:
             _LOGGER.error("MUD_HMAC_KEY가 없어 허니토큰 감지를 기록하지 못했습니다.")
         except (sqlite3.Error, OSError):

@@ -1,0 +1,10 @@
+{% extends 'admin_base.html' %}
+{% block title %}허니토큰 발급{% endblock %}
+{% block content %}
+<div class="intro"><h1>허니토큰 발급</h1></div>
+<div class="panel">
+  <p>발급 번호 {{ issued[0] }}. 이 주소는 한 번만 표시됩니다.</p>
+  <pre tabindex="0">/t/{{ issued[1] }}</pre>
+  <p><a href="/#tokens">허니토큰 목록</a></p>
+</div>
+{% endblock %}

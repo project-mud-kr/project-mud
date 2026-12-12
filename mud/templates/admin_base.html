@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% block head %}{% endblock %}
+  <title>{% block title %}관리자{% endblock %} · Project MUD</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="admin">
+  <header class="site-header">
+    <div class="shell header-row">
+      <a class="brand" href="/">Project MUD 관리자</a>
+      {% if session and session.authenticated %}
+      <nav aria-label="관리 메뉴">
+        <a href="/">관리 화면</a>
+        <a href="/jobs/status">작업 상태</a>
+      </nav>
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <button type="submit">로그아웃</button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+  <main class="shell">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

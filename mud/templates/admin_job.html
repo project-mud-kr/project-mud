@@ -1,0 +1,15 @@
+{% extends 'admin_base.html' %}
+{% block title %}작업 상태{% endblock %}
+{% block head %}{% if running %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+<div class="intro"><h1>작업 상태</h1></div>
+<div class="panel">
+  {% if label %}
+  <h2>{{ label }}</h2>
+  <p role="status">{{ status }}</p>
+  <h3 class="output-heading">최근 출력</h3>
+  {% if output %}<pre tabindex="0">{{ output }}</pre>{% else %}<p class="empty">출력이 없습니다.</p>{% endif %}
+  {% else %}<p class="empty">실행한 작업이 없습니다.</p>{% endif %}
+  <p><a href="/#jobs">작업 목록</a></p>
+</div>
+{% endblock %}

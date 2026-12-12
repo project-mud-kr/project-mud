@@ -3,15 +3,21 @@
   "rows": 1000000,
   "expected_rows": 1000000,
   "method": "weighted",
+  "style": "realistic",
   "violations": {
     "resident_id_pattern": 0,
-    "mobile_pattern": 0,
     "card_pattern": 0,
+    "person_id": 0,
     "email": 0,
     "phone": 0,
     "account": 0,
     "age_birth_date": 0,
-    "missing": 0
+    "missing": 0,
+    "person_id_sequence": 0,
+    "email_birth_date": 0,
+    "sido_sigungu": 0,
+    "order_category": 0,
+    "marker": 0
   },
   "chunks": [
     {
@@ -71,8 +77,8 @@
       "rate": 0.0
     },
     "name_birth_date_sigungu": {
-      "count": 588,
-      "rate": 0.000588
+      "count": 4,
+      "rate": 4e-06
     }
   },
   "chi_square": {

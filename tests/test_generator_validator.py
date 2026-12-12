@@ -1,8 +1,12 @@
+from datetime import date
+
 import polars as pl
+import pytest
 
 from mud import __main__ as cli
-from mud.generator import DOMAINS, generate
-from mud.storage import read_json, sha256
+from mud import generator, validator
+from mud.generator import DISTRIBUTIONS, generate
+from mud.storage import read_json, sha256, write_json
 from mud.validator import validate
 
 
@@ -41,19 +45,63 @@ def test_safe_parquet_and_uniform_csv(workdir):
         assert all(count == 0 for count in report['violations'].values())
     first = pl.read_parquet(weighted / 'chunk-000000.parquet')
     second = pl.read_csv(uniform / 'chunk-000000.csv')
-    assert set(first['email'].str.split('@').list.last()).issubset(DOMAINS)
-    assert first['person_id'][0] != second['person_id'][0]
+    domains = read_json(DISTRIBUTIONS)['email_domains']['values']
+    for frame in (first, second):
+        assert set(frame['email'].str.split('@').list.last()).issubset(domains)
+    assert int(first['person_id'][0]) != int(second['person_id'][0])
     assert first['email'][0] != second['email'][0]
 
 
-def test_tampering_detected_and_cli_returns_one(workdir, monkeypatch):
+def test_marked_csv_keeps_empty_mask(workdir):
+    generate(workdir, rows=50, style='marked', output_format='csv')
+    report = validate(workdir, workdir / 'validation.json')
+    assert report['passed'], report['violations']
+    assert report['rows'] == 50
+
+
+def test_as_of_controls_birth_dates_and_resume(workdir, monkeypatch):
+    config = workdir / 'distributions.json'
+    tables = read_json(DISTRIBUTIONS)
+    as_of = date(2024, 2, 29)
+    tables['as_of'] = as_of.isoformat()
+    tables['age_bands']['values'] = {'19-20': 1}
+    write_json(config, tables)
+    monkeypatch.setattr(generator, 'DISTRIBUTIONS', config)
+    monkeypatch.setattr(validator, 'DISTRIBUTIONS', config)
+    generate(workdir, rows=4_000)
+
+    manifest_path = workdir / 'manifest.json'
+    manifest = read_json(manifest_path)
+    path = workdir / 'chunk-000000.parquet'
+    births = pl.read_parquet(path).select('birth_date', 'age')
+    bounds = births.group_by('age').agg(pl.col('birth_date').min().alias('first'),
+                                       pl.col('birth_date').max().alias('last')).sort('age')
+    assert bounds.rows() == [(19, date(2004, 3, 1), date(2005, 2, 28)),
+                             (20, date(2003, 3, 1), date(2004, 2, 29))]
+    assert manifest['settings']['as_of'] == '2024-02-29'
+    report = validate(workdir, workdir / 'validation.json')
+    assert report['passed'], report['violations']
+
+    tables['as_of'] = '2024-03-01'
+    write_json(config, tables)
+    with pytest.raises(ValueError, match='기준일'):
+        generate(workdir, rows=4_000)
+    assert read_json(manifest_path) == manifest
+    assert sha256(path) == manifest['chunks']['0']['sha256']
+    report = validate(workdir, workdir / 'validation.json')
+    assert report['violations']['age_birth_date'] == 0
+    assert report['violations']['distribution_config'] == 1
+
+
+@pytest.mark.parametrize('style', ['realistic', 'marked'])
+def test_tampering_detected_and_cli_returns_one(workdir, monkeypatch, style):
     monkeypatch.setattr(cli, 'DATA', workdir)
     monkeypatch.setattr(cli, 'RESULTS', workdir / 'results')
     directory = workdir / 'violation'
-    generate(directory, rows=10)
+    generate(directory, rows=10, style=style)
     path = directory / 'chunk-000000.parquet'
     frame = pl.read_parquet(path).with_columns(
-        pl.lit('000000-1000000 em 010-0000-0000 em 0000-0000-0000-0000').alias('job_group'),
+        pl.lit('000000-1000000 em 010-0000-0000 em 0000-0000-0000-0000 em TEST').alias('job_group'),
         pl.lit('outside').alias('email'),
         pl.lit('outside').alias('phone'),
         pl.lit('outside').alias('account'),
@@ -65,6 +113,7 @@ def test_tampering_detected_and_cli_returns_one(workdir, monkeypatch):
     assert cli.main(['validate', '--dataset', 'violation']) == 1
     report = read_json(workdir / 'results' / 'validation.json')
     assert report['violations']['checksum_or_manifest'] == 1
-    for name in ('resident_id_pattern', 'mobile_pattern', 'card_pattern', 'email',
+    style_check = 'marker' if style == 'realistic' else 'mobile_pattern'
+    for name in ('resident_id_pattern', style_check, 'card_pattern', 'email',
                  'phone', 'account', 'missing', 'age_birth_date'):
         assert report['violations'][name] == 10

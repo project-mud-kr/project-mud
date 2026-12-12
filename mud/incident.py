@@ -1,0 +1,153 @@
+"""같은 배치의 감지를 묶고 신고용 자료를 만든다."""
+
+from collections import Counter
+import hashlib
+import json
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+
+
+FAKE_RECORDS = "이 사건의 미끼 기록은 실존 인물의 정보가 아닌 가상 기록입니다."
+REPORT_GUIDE = (
+    "개인정보 유출 신고는 개인정보보호위원회 개인정보 포털"
+    "(https://www.privacy.go.kr/front/wcp/spl/splRptInfo.do)에서 할 수 있습니다.",
+    "개인정보 침해 신고·상담은 KISA 개인정보침해 신고센터(118, https://privacy.kisa.or.kr)에서 받습니다.",
+    "사이버범죄는 경찰청 사이버범죄 신고시스템(https://ecrm.police.go.kr/minwon/main)에 신고합니다. 긴급 신고는 112입니다.",
+    "유출 신고 의무는 회사가 법무 담당자와 확인하고, 신고 자료는 담당자가 직접 제출합니다.",
+)
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS org_hits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    placement_id TEXT NOT NULL REFERENCES org_placements(id),
+    observed_at TEXT NOT NULL,
+    received_at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    evidence TEXT,
+    evidence_sha256 TEXT,
+    expires_at TEXT
+);
+CREATE INDEX IF NOT EXISTS org_hits_by_placement ON org_hits(placement_id, observed_at, id);
+CREATE INDEX IF NOT EXISTS org_hits_by_receipt ON org_hits(received_at, id);
+CREATE INDEX IF NOT EXISTS org_hits_by_expiry ON org_hits(expires_at) WHERE expires_at IS NOT NULL;
+"""
+
+
+def encode_evidence(evidence):
+    return json.dumps(evidence, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def add_hit(db, placement, observed_at, received_at, kind, evidence, expires_at):
+    raw = encode_evidence(evidence) if evidence else None
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest() if raw else None
+    entry = db.execute(
+        """
+        INSERT INTO org_hits (placement_id, observed_at, received_at, kind, evidence, evidence_sha256, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (placement["id"], observed_at, received_at, kind, raw, digest, expires_at if raw else None),
+    )
+    return {"id": entry.lastrowid, "incident_id": placement["id"],
+            "placement": placement["name"], "observed_at": observed_at, "kind": kind}
+
+
+def purge_evidence(db, cutoff):
+    return db.execute(
+        "UPDATE org_hits SET evidence = NULL, evidence_sha256 = NULL, expires_at = NULL WHERE expires_at <= ?",
+        (cutoff,),
+    ).rowcount
+
+
+def list_incidents(db, org_id):
+    rows = db.execute(
+        """
+        SELECT p.id AS incident_id, p.name AS placement, h.kind, COUNT(*) AS count,
+               MIN(h.observed_at) AS first_seen, MAX(h.observed_at) AS last_seen
+        FROM org_placements p JOIN org_hits h ON h.placement_id = p.id
+        WHERE p.org_id = ? GROUP BY p.id, h.kind ORDER BY p.name, h.kind
+        """,
+        (org_id,),
+    )
+    incidents = {}
+    for row in rows:
+        item = incidents.setdefault(row["incident_id"], {
+            "incident_id": row["incident_id"], "placement": row["placement"],
+            "first_seen": row["first_seen"], "last_seen": row["last_seen"],
+            "count": 0, "kinds": {},
+        })
+        item["first_seen"] = min(item["first_seen"], row["first_seen"])
+        item["last_seen"] = max(item["last_seen"], row["last_seen"])
+        item["count"] += row["count"]
+        item["kinds"][row["kind"]] = row["count"]
+    return sorted(incidents.values(), key=lambda item: item["last_seen"], reverse=True)
+
+
+def get_report(db, org_id, incident_id, cutoff):
+    rows = db.execute(
+        """
+        SELECT h.id, p.name AS placement, h.observed_at, h.received_at, h.kind,
+               CASE WHEN h.expires_at > ? THEN h.evidence END AS evidence, h.evidence_sha256
+        FROM org_placements p JOIN org_hits h ON h.placement_id = p.id
+        WHERE p.org_id = ? AND p.id = ? ORDER BY h.observed_at, h.id
+        """,
+        (cutoff, org_id, incident_id),
+    ).fetchall()
+    if not rows:
+        return None
+    evidence = []
+    timeline = []
+    for row in rows:
+        raw = row["evidence"]
+        if raw is not None:
+            evidence.append({"hit_id": row["id"], "data": json.loads(raw), "sha256": row["evidence_sha256"]})
+        timeline.append({key: row[key] for key in ("id", "observed_at", "received_at", "kind")})
+    return {
+        "summary": {
+            "incident_id": incident_id, "placement": rows[0]["placement"],
+            "first_seen": timeline[0]["observed_at"], "last_seen": timeline[-1]["observed_at"],
+            "count": len(timeline), "kinds": dict(Counter(event["kind"] for event in timeline)),
+        },
+        "timeline": timeline, "evidence": evidence,
+        "notice": FAKE_RECORDS, "what_you_can_do": REPORT_GUIDE,
+    }
+
+
+def as_markdown(report):
+    summary = report["summary"]
+    lines = [
+        "# 미끼 기록 감지 신고 자료", "", report["notice"], "", "## 사건 요약", "",
+        f"- 사건 ID `{summary['incident_id']}`", f"- 배치 `{summary['placement']}`",
+        f"- 첫 감지 {summary['first_seen']}", f"- 마지막 감지 {summary['last_seen']}",
+        f"- 감지 {summary['count']}건",
+        *(f"- `{kind}` {count}건" for kind, count in sorted(summary["kinds"].items())),
+        "", "## 시간순 기록", "",
+    ]
+    lines.extend(f"- {event['observed_at']} `{event['kind']}` (기록 {event['id']})"
+                 for event in report["timeline"])
+    lines += ["", "## 증거 목록", ""]
+    for item in report["evidence"]:
+        lines += [f"기록 {item['hit_id']}의 SHA-256 `{item['sha256']}`", "",
+                  "    " + encode_evidence(item["data"]), ""]
+    if not report["evidence"]:
+        lines += ["보관 중인 증거가 없습니다.", ""]
+    lines += ["## 이 자료로 할 수 있는 일", "", *(f"- {line}" for line in REPORT_GUIDE)]
+    return "\n".join(lines) + "\n"
+
+
+def add_routes(router: APIRouter, store, authenticate):
+    @router.get("/incidents")
+    def incidents(org=Depends(authenticate)):
+        with store.connect() as db:
+            return list_incidents(db, org["id"])
+
+    @router.get("/incidents/{incident_id}/report")
+    def report(incident_id: str, format: Literal["md", "json"] = "md", org=Depends(authenticate)):
+        cutoff = store.purge()
+        with store.connect() as db:
+            result = get_report(db, org["id"], incident_id, cutoff)
+        if result is None:
+            raise HTTPException(404, "사건을 찾을 수 없습니다.")
+        if format == "json":
+            return result
+        return Response(as_markdown(result), media_type="text/markdown")

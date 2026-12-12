@@ -1,0 +1,10 @@
+{% extends 'admin_base.html' %}
+{% block title %}로그 보기{% endblock %}
+{% block content %}
+<div class="intro"><h1>로그 보기</h1></div>
+<div class="panel">
+  <h2>{{ name }}</h2>
+  {% if tail %}<pre tabindex="0">{{ tail }}</pre>{% else %}<p class="empty">표시할 내용이 없습니다.</p>{% endif %}
+  <p><a href="/#logs">최근 로그 목록</a></p>
+</div>
+{% endblock %}

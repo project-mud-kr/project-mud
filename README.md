@@ -1,65 +1,279 @@
 # Project MUD
 
-Project MUD는 한국형 가짜 개인정보를 만들어 개인정보 유출에 대응하는 방법을 연구합니다.
-이 도구는 세 가지 일을 합니다.
+**개인정보가 새어 나가도 쓸모없게 만드는 공개 도구입니다.**
 
-- 가짜 개인정보를 만들고, 형식과 분포가 맞는지 검사합니다.
-- 진짜 자료에 가짜 자료를 섞으면 훔친 자료의 값어치가 얼마나 떨어지는지 계산합니다.
-- 미끼 주소(허니토큰)로 유출된 자료가 쓰이는 순간을 알아챕니다.
+해커가 고객 정보를 훔쳐 가는 이유는 돈이 되기 때문입니다.
+Project MUD는 두 가지 방법으로 그 값어치를 떨어뜨립니다.
 
-만든 자료는 `data/` 폴더에만 둡니다. 대시보드는 `results/` 폴더의 집계 숫자만 읽습니다.
+1. **섞기** — 진짜처럼 보이는 가짜 고객 기록을 만들어 내 시스템에 섞어 둡니다. 훔친 자료의 상당수가 가짜면, 도둑은 진짜를 가려내는 데 돈과 시간을 써야 하고 사 가는 쪽도 믿지 못합니다.
+2. **알아채기** — 가짜 기록마다 미끼를 심어 둡니다. 누군가 그 기록을 쓰는 순간, 어디에 둔 자료가 언제 새어 나갔는지 알 수 있습니다.
+
+```mermaid
+flowchart LR
+    subgraph 내시스템["내 회사 시스템"]
+        A[진짜 고객 기록]
+        B[가짜 기록 + 미끼]
+    end
+    G[Project MUD<br>가짜 기록 생성기] -->|섞어 둠| B
+    A & B -->|유출| T[훔친 자료]
+    T -->|가짜가 섞여 값어치 하락| X[팔기 어려움]
+    T -->|미끼를 건드림| D[감지 알림]
+    D --> R[사건 정리 · 신고 자료]
+```
+
+이 저장소에는 실제 개인정보가 한 건도 없습니다. 모든 기록은 무작위로 만든 가상 인물입니다.
+
+## 무엇이 들어 있나
+
+| 기능 | 하는 일 | 자세한 안내 |
+| --- | --- | --- |
+| 가짜 기록 생성 | 한국 고객 DB처럼 보이는 가상 인물 기록을 1초에 수십만 건 만듭니다. | [자료 형식](docs/DATA_FORMAT.md) |
+| 검사 | 만든 기록의 형식, 값끼리의 일치, 중복, 분포를 확인합니다. | [명령](#명령) |
+| 효과 계산 | 가짜를 얼마나 섞으면 도둑의 이익이 0이 되는지 계산합니다. | [효과를 어떻게 재나](#효과를-어떻게-재나) |
+| 미끼 주소 | 아무도 쓸 일이 없는 주소를 만들어 두고, 열리면 기록합니다. | [미끼 주소 안내](docs/HONEYTOKEN.md) |
+| 미끼 기록 | 가짜 인물마다 미끼를 연결해 "어디에 심은 자료가 샜는지" 찾습니다. | [미끼 기록 안내](docs/CANARY.md) |
+| 기업 연동 API | 회사 시스템이 미끼를 받아 가고, 감지 알림과 신고 자료를 받습니다. | [API 안내](docs/API.md), [사건 대응](docs/INCIDENT.md) |
+| 대시보드 | 측정 결과와 보안 공지를 한 화면에 보여 줍니다. | [대시보드](#대시보드) |
+| 관리자 화면 | 내 컴퓨터에서만 열리는 화면으로 작업을 실행합니다. | [관리자 화면 안내](docs/ADMIN.md) |
+
+## 구조
+
+```mermaid
+flowchart TB
+    subgraph PC["내 컴퓨터 (비공개)"]
+        GEN[생성기<br>mud generate] --> DATA[(data/<br>만든 기록)]
+        DATA --> VAL[검사<br>mud validate]
+        GEN --> CAN[미끼 기록<br>mud canary]
+        CAN --> LEDGER[(data/<br>미끼 대장)]
+        VAL & SIM[효과 계산<br>mud simulate] & DIS[구별 시험<br>mud distinguish] --> RES[(results/<br>집계 숫자만)]
+        ADMIN[관리자 화면<br>127.0.0.1 전용]
+    end
+    subgraph SRV["공개 서버"]
+        WEB[대시보드 /]
+        TOK[미끼 주소 /t/...]
+        API[기업 API /api/v1<br>켤 때만 열림]
+    end
+    RES -->|집계 파일만 전송| WEB
+    TOK -->|감지 기록| DB[(감지 DB<br>접속 주소는 기본으로 저장 안 함)]
+    API --> DB
+```
+
+- **만든 기록은 내 컴퓨터를 떠나지 않습니다.** `data/` 폴더는 저장소에도, 공개 서버에도 올라가지 않습니다.
+- 공개 서버에는 건수·비율 같은 **집계 숫자**(`results/*.json`)만 갑니다.
+- 관리자 화면은 내 컴퓨터(127.0.0.1)에서만 열립니다. 공개 서버의 `/admin` 주소는 없습니다.
 
 ## 빠른 시작
 
-Python 3.12로 가상환경을 만들고 필요한 패키지를 설치합니다.
+Python 3.12가 필요합니다.
 
 ```sh
+git clone https://github.com/project-mud-kr/project-mud.git
+cd project-mud
 python -m venv .venv
+# 윈도우: .venv\Scripts\activate    맥·리눅스: source .venv/bin/activate
 pip install -r requirements.txt httpx
 ```
+
+가짜 기록 10만 건을 만들고 검사합니다.
 
 ```sh
 python -m mud generate --dataset sample --rows 100000
 python -m mud validate --dataset sample
-python -m mud distinguish
-python -m mud simulate --classifier results --condition a_to_b --model logistic
-python -m mud bench --rows 1000000
+```
+
+만든 파일은 `data/sample/` 폴더에 Parquet 형식으로 생깁니다. 엑셀로 열 수 있는 CSV가 필요하면 `--format csv`를 붙입니다.
+
+## 만들어지는 기록의 모양
+
+| 이름 | 성별 | 생년월일 | 가린 번호 | 지역 | 전화 | 이메일 | 계좌 | 비밀번호 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 김동유 | 남 | 1951-01-30 | `510130-1******` | 인천광역시 연수구 | `010-****-4050` | `don***@gmail.com` | `019***-**-****58` | `dj********` |
+| 진윤재 | 남 | 1979-11-05 | `791105-1******` | 경기도 성남시 | `010-****-2821` | `yoo***@naver.com` | `781-**-****32` | `my******` |
+| 임도효 | 남 | 2002-05-27 | `020527-3******` | 충청남도 공주시 | `010-****-1022` | `doh***@hanmail.net` | `004*-***-***80` | `02****` |
+| 차예기 | 여 | 1985-04-09 | `850409-2******` | 충청남도 천안시 | `010-****-7324` | `yek***@hanmail.net` | `111***-**-****43` | `my******` |
+
+이 밖에 직업군, 가구원 수, 주문 횟수, 최근 주문 분류 칸이 있습니다.
+
+비밀번호는 사람이 흔히 짓는 쉬운 모양으로 만듭니다(한글 낱말을 영문 자판으로 친 것 + 숫자, 생일, 전화 끝자리 등). 실제 유출된 비밀번호 목록은 쓰지 않습니다.
+
+- 위 표는 생성기가 실제로 만든 값의 **일부를 `*`로 가린 것**입니다. 가리지 않은 값이 실제로 쓰이는 번호·주소와 우연히 같을 수 있기 때문입니다.
+- 이름과 생년월일은 무작위로 만든 값입니다. 흔한 이름은 실제 사람과 같을 수 있습니다.
+- 주민등록번호는 만들지 않습니다. `가린 번호` 칸은 생년월일과 성별 숫자만 있고 뒤 6자리는 항상 `*`입니다.
+- 형식만 보고 가짜를 골라낼 수 없도록 `TEST` 같은 표식을 넣지 않습니다. 표식이 필요한 교육·시험용에는 `--style marked`를 씁니다.
+- 한 사람 안에서 값이 서로 맞습니다(나이와 생일, 시도와 시군구, 이메일 속 숫자와 생일).
+
+칸별 설명은 [자료 형식](docs/DATA_FORMAT.md)에 있습니다.
+
+## 어떻게 쓰나
+
+### 1. 내 시스템에 가짜 기록 섞어 두기
+
+```mermaid
+sequenceDiagram
+    participant 나 as 운영자
+    participant MUD as Project MUD
+    participant DB as 내 고객 DB
+    나->>MUD: python -m mud canary make crm-prod --n 50
+    MUD-->>나: 미끼 기록 50건 (JSON)
+    나->>DB: 미끼 기록을 고객 표에 넣음
+    Note over DB: 발송·마케팅 대상에서는 제외
+    DB--xDB: (유출 발생)
+    MUD-->>나: "crm-prod에 심은 기록이 쓰였음"
+```
+
+```sh
+# 미끼 메일을 받을 내 도메인과 미끼 주소 서버를 알려 줍니다.
+export MUD_HMAC_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export MUD_CANARY_DOMAIN="mail.내도메인.example"
+export MUD_PUBLIC_BASE="https://내서버.example"
+
+# crm-prod라는 이름으로 미끼 기록 50건을 만듭니다.
+python -m mud canary make crm-prod --n 50 --include-link
+
+# 미끼 주소로 메일이 왔다면, 어디에 심은 기록인지 찾습니다.
+python -m mud canary lookup 받은주소@mail.내도메인.example
+```
+
+- 미끼 기록은 **내가 가진 시스템이나 동의한 조직의 시스템에만** 넣습니다.
+- 실제 고객에게 가는 문자·메일 발송 대상에서 미끼 기록을 빼 두어야 합니다. 방법은 [API 안내](docs/API.md)에 있습니다.
+- `MUD_HMAC_KEY`는 비밀값입니다. 저장소에 넣지 말고, 잃어버리면 기존 미끼를 찾을 수 없으니 안전한 곳에 따로 보관합니다.
+
+### 2. 회사 시스템과 연결하기 (기업 연동 API)
+
+운영자가 조직을 등록하면 API 키가 한 번만 표시됩니다.
+
+```sh
+python -m mud.org_api org-add 우리회사
+MUD_ENABLE_ORG_API=1 python -m uvicorn mud.web:app --host 127.0.0.1 --port 8087
+```
+
+```sh
+# 미끼 기록 받기
+curl -X POST https://내서버.example/api/v1/decoys \
+  -H "Authorization: Bearer <API 키>" -H "Content-Type: application/json" \
+  -d '{"placement": "crm-prod", "n": 50, "format": "json", "with_link": true}'
+
+# 새 감지 확인
+curl https://내서버.example/api/v1/alerts -H "Authorization: Bearer <API 키>"
+
+# 신고에 쓸 자료 받기
+curl "https://내서버.example/api/v1/incidents/<사건 번호>/report?format=md" -H "Authorization: Bearer <API 키>"
+```
+
+- 기업 API는 기본으로 꺼져 있습니다. `MUD_ENABLE_ORG_API=1`을 줄 때만 `/api/v1` 주소가 생깁니다.
+- 조직끼리 자료가 섞이지 않습니다. 다른 조직의 미끼와 사건은 보이지 않습니다.
+- 신고 자료는 만들어 주기만 합니다. 제출은 사람이 합니다. 신고 의무가 있는지는 회사가 법무 담당과 확인합니다.
+
+## 대시보드
+
+```sh
 python -m uvicorn mud.web:app --host 127.0.0.1 --port 8087 --no-access-log
 ```
 
-브라우저에서 `http://127.0.0.1:8087/`을 엽니다.
-`/privacy` 화면은 털린 내 정보 찾기, 엠세이퍼 같은 공식 보호 서비스를 안내합니다.
-안내 목록은 `configs/official_services.json`에 있습니다.
+브라우저에서 `http://127.0.0.1:8087/`을 열면 측정 결과, KISA 보안 공지, 미끼 감지 현황이 한 화면에 보입니다. `/privacy`에는 털린 내 정보 찾기 같은 공식 서비스 안내가 있습니다.
+
+## 효과를 어떻게 재나
+
+```mermaid
+flowchart LR
+    P[가짜 비율 0% → 99%] --> S[도둑의 이익 계산]
+    C[분류 프로그램이<br>가짜를 가려내는 능력] --> S
+    S --> B[이익이 0이 되는 지점]
+```
+
+세 명령(`distinguish`, `simulate`, `bench`)의 결과는 `results/` 폴더에 쌓이고 대시보드가 읽어 보여 줍니다.
+
+- `simulate`는 훔친 자료에 가짜가 섞인 비율별로 도둑이 남기는 돈을 계산합니다. 금액은 실제 시세가 아닌 가상 단위입니다.
+- `distinguish`는 분류 프로그램이 두 가짜 묶음을 가려낼 수 있는지 시험합니다. 점수(AUC)가 0.5에 가까울수록 가려내지 못한다는 뜻입니다.
+- 다른 유출 자료와 맞춰 보는 도둑, 미끼가 감지된 뒤의 값어치 하락도 계산에 넣습니다. 계산식과 가정은 [계산 방법](docs/METHOD.md)에 있습니다.
+- 두 묶음 모두 이 도구가 만든 가짜입니다. 진짜 개인정보로 시험한 결과가 아니므로, 점수는 "가짜끼리의 차이"만 보여 줍니다.
 
 ## 명령
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `generate` | 가짜 자료를 만듭니다. 기본 형식은 Parquet이고, `--format csv`를 주면 CSV로 만듭니다. `--chunk-size`, `--seed`, `--workers`로 묶음 크기, 난수 씨앗, 작업 수를 정합니다. 같은 이름과 설정으로 다시 실행하면 이미 만든 묶음을 다시 씁니다. 설정을 바꿀 때는 이름도 바꿉니다. |
-| `validate` | `--dataset`으로 고른 자료를 검사합니다. 금지 패턴, 형식, 나이, 빈 값, 중복, 분포를 봅니다. 문제가 있으면 종료 코드 1을 돌려주고, 결과를 `results/validation.json`에 씁니다. |
-| `distinguish` | 분류기가 두 가짜 자료 묶음(A와 B)을 구별할 수 있는지 시험합니다. 표본 수는 `--train-rows`와 `--test-rows`로, 판정 기준값은 `--threshold`로 정합니다. |
-| `simulate` | 섞는 비율에 따라 공격자의 수익이 어떻게 바뀌는지 계산합니다. `--classifier`에 `config`를 주면 설정값을, `none`을 주면 분류기가 없는 경우를, `results`를 주면 구별 시험의 측정값을 씁니다. |
-| `bench` | 작업 1개로 자료를 만들고 검사합니다. 걸린 시간, 처리 속도, 최대 메모리, 파일 크기를 기록합니다. 만든 자료는 `data/bench-*` 폴더에 남겨 다시 검사할 수 있게 합니다. |
-| `honeytoken` | 미끼 주소를 발급하고, 폐기하고, 감지 기록을 봅니다. 자세한 사용법은 [허니토큰 안내](docs/HONEYTOKEN.md)에 있습니다. |
-| `notices` | `notices collect`로 KISA 공지와 보도자료를 모아 `results/notices.json`에 씁니다. |
+| `generate` | 가짜 기록을 만듭니다. `--rows` 건수, `--format csv`, `--seed` 난수 씨앗, `--workers` 동시 작업 수, `--style realistic\|marked`. 같은 이름과 설정으로 다시 실행하면 이미 만든 부분은 건너뜁니다. |
+| `validate` | 만든 기록을 검사합니다. 문제가 있으면 종료 코드 1을 돌려주고 결과를 `results/validation.json`에 씁니다. |
+| `distinguish` | 분류 프로그램이 두 가짜 묶음을 구별할 수 있는지 시험합니다. |
+| `simulate` | 가짜 비율에 따라 도둑의 이익이 어떻게 바뀌는지 계산합니다. |
+| `bench` | 100만 건을 만들고 검사하는 데 걸린 시간과 메모리를 잽니다. |
+| `honeytoken` | 미끼 주소를 발급·폐기하고 감지 기록을 봅니다. |
+| `canary` | 미끼 기록을 만들고(`make`), 어디서 샜는지 찾고(`lookup`), 받은 메일 주소를 기록합니다(`hit`). |
+| `notices` | `notices collect`로 KISA 공지와 보도자료를 모읍니다. |
 | `health` | 디스크, 메모리, 결과 파일 갱신 시각을 확인합니다. |
 
 각 명령의 옵션은 `python -m mud <명령> --help`로 확인합니다.
 테스트는 `python -m pytest -q tests`로 실행합니다.
-서버 운영과 복구 방법은 [운영 안내](docs/OPERATIONS.md)와 [복구 안내](docs/RECOVERY.md)에 있습니다.
 
-## 컨테이너로 실행
+## 서버에 올리기
 
-`docker compose up --build`를 실행하면 대시보드 하나가 뜹니다.
-이미지를 처음 만들 때는 인터넷 연결이 필요합니다.
-대시보드는 이 컴퓨터의 8087 포트로만 요청을 받고, `results/` 폴더를 읽기만 합니다.
-메모리 한도는 `.env.example`의 변수로 바꿉니다.
+- 우분투 서버 한 대에 설치하는 방법은 [배포 안내](deploy/README.md)에 있습니다. `deploy/setup_ubuntu.sh`가 웹 서버(Caddy), 방화벽, 서비스 등록까지 합니다.
+- `docker compose up --build`로 대시보드만 띄울 수도 있습니다. 이 컴퓨터의 8087 포트로만 요청을 받습니다.
+- 운영과 복구는 [운영 안내](docs/OPERATIONS.md)와 [복구 안내](docs/RECOVERY.md)에 있습니다.
 
-## 범위와 한계
+## 보안
 
-- 분포는 모두 예시로 정한 값입니다. 나이는 2025년 1월 1일 기준이고, 지역은 일부 시군구만 넣었습니다.
-- 이메일은 예시용으로 예약된 도메인만 씁니다. 전화번호와 계좌번호 자리에는 `TEST-`로 시작하는 값을 넣습니다. 주민등록번호와 상세주소 칸은 없습니다.
-- 이름과 생일은 무작위로 만들기 때문에, 우연히 실제 사람과 같을 수 있습니다.
-- 구별 시험의 두 묶음은 모두 이 도구가 만든 자료입니다. 점수는 설정 차이만 보여 줍니다. 시뮬레이션의 금액은 가상 단위입니다.
-- 이 도구는 실제 유출 자료를 다루지 않습니다. 남의 시스템에 자료를 넣지도 않습니다.
-- 관리자 화면은 아직 없습니다.
+이 프로젝트는 스스로가 공격 대상이 될 수 있다고 보고 만들었습니다.
+
+| 지키는 것 | 방법 |
+| --- | --- |
+| 실제 개인정보 | 다루지 않습니다. 저장소·서버 어디에도 실제 인물 자료가 없습니다. |
+| 만든 기록·미끼 대장 | `data/`에만 두고 공개하지 않습니다. 공개 서버에는 집계 숫자만 갑니다. |
+| 접속자 정보 | 미끼 주소를 연 사람의 IP·브라우저 정보를 기본으로 저장하지 않습니다. 조직이 신고 증거용으로 켠 경우에만 그 조직의 미끼에 한해 저장하고, 보존 기간(기본 90일)이 지나면 지웁니다. |
+| 비밀값 | 미끼 토큰과 API 키는 해시만 저장합니다. 원문은 발급할 때 한 번만 보여 줍니다. |
+| 공개 화면 | 읽기 전용입니다. 쿠키·스크립트·외부 자원을 쓰지 않습니다. 한 주소의 요청 횟수를 제한하고, 쓰기 요청과 지나치게 긴 주소는 거절합니다. |
+| 관리자 화면 | 내 컴퓨터에서만 열립니다. 비밀번호 해시, 로그인 실패 제한, 요청 위조 방지 토큰을 씁니다. |
+| 기업 API | 기본으로 꺼져 있습니다. 키 인증, 요청 횟수·크기 제한, 조직 간 분리가 있습니다. 알림(웹훅)은 사설 주소로 보내지 않습니다. |
+| 서버 | 앱은 권한 없는 전용 계정으로 돕니다. 방화벽은 SSH와 웹만 엽니다. 웹 서버는 접속 기록을 남기지 않습니다. |
+
+취약점을 찾으면 [보안 제보 안내](SECURITY.md)대로 알려 주세요.
+
+## 하지 않는 것
+
+- 공격자의 시스템에 접근하거나 신원을 캐지 않습니다.
+- 남의 사이트나 불법 거래처에 가짜 정보를 뿌리지 않습니다.
+- 일부러 뚫리기 쉬운 서버를 열어 두지 않습니다.
+- 주민등록번호·카드번호·상세주소를 만들지 않습니다.
+- 만든 값으로 누군가에게 연락하거나 다른 서비스에 로그인을 시도하지 않습니다.
+
+## 한계
+
+- 이름·지역·나이의 비율은 공식 통계가 아니라 예시로 정한 값입니다. 통계를 아는 쪽은 비율의 어색함으로 가짜를 의심할 수 있습니다.
+- 미끼 수백 건은 "가려내기 어렵게" 하기보다 "유출을 알아채는" 용도입니다. 값어치를 실제로 떨어뜨리려면 진짜 기록 수에 견줄 만큼 섞어야 합니다.
+- 효과 계산의 금액과 비율은 가정에 따라 달라지는 가상 계산입니다. 실제 시장을 잰 값이 아닙니다.
+- 진짜 자료와 대조할 수 있는 공격자(예: 통신사·은행 조회가 가능한 쪽)는 가짜를 가려낼 수 있습니다.
+
+## 바탕이 된 연구와 자료
+
+이 프로젝트는 아래 공개 연구의 생각을 바탕으로 합니다.
+
+| 자료 | 여기서 가져온 생각 |
+| --- | --- |
+| Juels & Rivest, "Honeywords: Making Password-Cracking Detectable", ACM CCS 2013 — [MIT 공개본](https://dspace.mit.edu/handle/1721.1/90627) | 진짜 옆에 가짜를 여러 개 두고, 가짜가 쓰이면 유출로 판단합니다. |
+| DeBlasio 외, "Tripwire: Inferring Internet Site Compromise", ACM IMC 2017 — [소개 글](https://today.ucsd.edu/story/tripwire) | 아무도 쓸 일이 없는 계정을 심어 두면 사이트가 털린 사실을 알 수 있습니다. |
+| Lopez-Paz & Oquab, "Revisiting Classifier Two-Sample Tests", ICLR 2017 — [arXiv](https://arxiv.org/abs/1610.06545) | 분류 프로그램이 두 묶음을 가려내지 못하면 두 묶음이 비슷하다고 봅니다(`distinguish` 명령). |
+| Huang, Bauer & Reiter, "The Impact of Exposed Passwords on Honeyword Efficacy", USENIX Security 2024 — [arXiv](https://arxiv.org/abs/2309.10323) | 다른 유출 자료와 맞춰 보는 공격자에게는 가짜가 걸러집니다([한계](#한계)에 적은 약점). |
+| Thomas 외, "Data Breaches, Phishing, or Malware? Understanding the Risks of Stolen Credentials", ACM CCS 2017 — [Google Research](https://research.google/pubs/pub46437/) | 훔친 계정 정보가 실제로 얼마나 다시 쓰이는지에 대한 측정입니다. |
+| Agrawal & Kiernan, "Watermarking Relational Databases", VLDB 2002 — [저널판](https://www.doi.org/10.1007/S00778-003-0097-X) | 자료에 표시를 심어 어디서 샜는지 찾습니다. 이 프로젝트는 진짜 값을 고치지 않고 가짜 기록만 더합니다. |
+| MITRE D3FEND, "Decoy Object" — [d3fend.mitre.org](https://d3fend.mitre.org/technique/d3f:DecoyObject) | 미끼를 쓰는 방어 기법의 표준 분류입니다. |
+| 주민등록법 제37조 — [국가법령정보센터](https://www.law.go.kr/법령/주민등록법) | 거짓 주민등록번호를 만드는 프로그램의 유포를 금지합니다. 그래서 완성된 번호를 만들지 않습니다. |
+| KISA 보호나라 보안 공지 — [kisa.or.kr](https://www.kisa.or.kr/) | 대시보드의 "최근 보안 공지" 출처입니다. 제목과 링크만 싣습니다. |
+
+"가짜를 섞으면 훔친 자료의 시장 가격이 내려간다"를 실제 시장에서 잰 연구는 찾지 못했습니다. 이 부분은 이 프로젝트의 가정이고, `simulate`는 그 가정 아래의 계산입니다.
+
+## 쓰는 공개 소프트웨어
+
+| 이름 | 쓰임 | 라이선스 |
+| --- | --- | --- |
+| [FastAPI](https://github.com/fastapi/fastapi) | 웹 화면과 API | MIT |
+| [Uvicorn](https://github.com/encode/uvicorn) | 웹 서버 | BSD-3-Clause |
+| [Jinja](https://github.com/pallets/jinja) | 화면 틀 | BSD-3-Clause |
+| [Polars](https://github.com/pola-rs/polars) | 대량 기록 생성·검사 | MIT |
+| [NumPy](https://github.com/numpy/numpy) | 난수와 계산 | BSD-3-Clause(함께 묶인 일부 구성요소는 MIT 등) |
+| [scikit-learn](https://github.com/scikit-learn/scikit-learn) | 구별 시험의 분류 프로그램 | BSD-3-Clause |
+| [pytest](https://github.com/pytest-dev/pytest) | 테스트 | MIT |
+| [Caddy](https://github.com/caddyserver/caddy) | 서버의 HTTPS 처리(배포할 때) | Apache-2.0 |
+
+## 라이선스
+
+이 저장소의 코드와 문서는 [Apache-2.0](LICENSE)입니다. 출처를 밝히면 고쳐 쓰거나 회사에서 쓰는 것도 자유입니다.

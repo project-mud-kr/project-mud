@@ -1,0 +1,116 @@
+{% extends 'admin_base.html' %}
+{% block content %}
+<div class="intro"><h1>관리 화면</h1></div>
+
+<section aria-labelledby="jobs">
+  <h2 id="jobs">작업 실행</h2>
+  <div class="grid">
+    {% for job, (label, _, dataset, limits) in tasks.items() %}
+    <form method="post" action="/jobs" class="panel admin-fields">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <input type="hidden" name="job" value="{{ job }}">
+      {% if dataset %}
+      <label>데이터 이름
+        <input name="dataset" value="sample" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,63}" required>
+      </label>
+      {% endif %}
+      {% for name, title, low, high, default in limits %}
+      <label>{{ title }}
+        <input type="number" name="{{ name }}" value="{{ default }}" min="{{ low }}" max="{{ high }}" required>
+      </label>
+      {% endfor %}
+      <button type="submit">{{ label }}</button>
+    </form>
+    {% endfor %}
+  </div>
+</section>
+
+<section aria-labelledby="tokens">
+  <h2 id="tokens">허니토큰</h2>
+  <div class="panel">
+    <form method="post" action="/tokens/issue" class="admin-fields">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <label>프로젝트 <input name="project" maxlength="80" required></label>
+      <label>메모 <input name="memo" maxlength="200"></label>
+      <button type="submit">발급</button>
+    </form>
+    {% if tokens %}
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th scope="col">발급 번호</th><th scope="col">프로젝트</th><th scope="col">메모</th>
+          <th scope="col">상태</th><th scope="col">감지</th><th scope="col">오탐</th><th scope="col">작업</th></tr></thead>
+        <tbody>
+          {% for token in tokens %}
+          <tr>
+            <th scope="row">{{ token.id }}</th><td>{{ token.project }}</td><td>{{ token.memo }}</td>
+            <td>{{ '사용 중' if token.active else '폐기됨' }}</td>
+            <td>{{ token.detection_count }}</td><td>{{ token.false_positive_count }}</td>
+            <td class="token-actions">
+              {% if token.active %}
+              <form method="post" action="/tokens/{{ token.id }}/revoke">
+                <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                <button type="submit">폐기</button>
+              </form>
+              {% endif %}
+              {% if token.detection_count %}
+              <form method="post" action="/tokens/{{ token.id }}/false-positive">
+                <input type="hidden" name="csrf" value="{{ session.csrf }}">
+                <button type="submit">최근 감지 오탐 처리</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="empty">발급된 토큰이 없습니다.</p>{% endif %}
+  </div>
+</section>
+
+<section aria-labelledby="publication">
+  <h2 id="publication">공개 결과 파일</h2>
+  <div class="panel">
+    {% if files %}
+    <p>공개할 파일을 골라 저장합니다. 현재 <code>scripts/push_results.sh</code>는 결과 JSON 전체를 전송합니다.</p>
+    <form method="post" action="/publication" class="admin-fields file-choices">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      {% for name in files %}
+      <label><input type="checkbox" name="files" value="{{ name }}" {% if name in selected %}checked{% endif %}> {{ name }}</label>
+      {% endfor %}
+      <button type="submit">선택 저장</button>
+    </form>
+    {% else %}<p class="empty">공개할 결과 JSON이 없습니다.</p>{% endif %}
+  </div>
+</section>
+
+<section aria-labelledby="resources">
+  <h2 id="resources">자원</h2>
+  <div class="panel">
+    <dl class="metrics">
+      <div><dt>디스크 여유</dt><dd>{{ '%.1f%%' | format(disk_free) }}</dd></div>
+      <div><dt>사용 가능 메모리</dt><dd>{{ '%.1f%%' | format(memory) if memory is not none else '미수집' }}</dd></div>
+      <div><dt>GPU · 사용 및 전체 메모리</dt><dd>{{ gpu }}</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section aria-labelledby="logs">
+  <h2 id="logs">최근 로그</h2>
+  <div class="panel">
+    {% if logs %}
+    <ul class="admin-list">
+      {% for name in logs %}<li><a href="/logs?name={{ name | urlencode }}">{{ name }}</a></li>{% endfor %}
+    </ul>
+    {% else %}<p class="empty">로그 파일이 없습니다.</p>{% endif %}
+  </div>
+</section>
+
+<section aria-labelledby="schedule">
+  <h2 id="schedule">주기 설정</h2>
+  <div class="panel">
+    <p>Linux 운영 계정의 <code>crontab</code>에 복사할 예시입니다.</p>
+    <pre tabindex="0">{{ cron }}</pre>
+  </div>
+</section>
+{% endblock %}
