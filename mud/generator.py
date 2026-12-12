@@ -7,11 +7,12 @@ from calendar import monthrange
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryFile
 
 import numpy as np
 import polars as pl
 
+from .lite import PHONE_BLOCKS, PHONE_MIDDLES, account_groups, phone_settings
 from .storage import CONFIGS, read_json, sha256, write_json
 
 
@@ -100,14 +101,6 @@ def email_stems(surname, given):
     )
 
 
-def account_groups(tables):
-    groups = {key: tuple(map(int, key.split('-'))) for key in tables['account_groups']['values']}
-    if not groups or any(not 2 <= len(group) <= 4 or not all(1 <= width <= 6 for width in group)
-                         or sum(group) in (13, 16) for group in groups.values()):
-        raise ValueError('계좌번호 묶음이 잘못되었거나 금지된 자릿수입니다.')
-    return groups
-
-
 def _digits(column, width):
     return column.cast(pl.String).str.pad_start(width, '0')
 
@@ -191,7 +184,7 @@ def _realistic_passwords(frame, tables, sample, rng, rows, method):
     return frame.with_columns(password=pl.concat_str(initial, password.str.slice(1), suffix))
 
 
-def _realistic_fields(frame, tables, sample, rng, rows, start, seed, method):
+def _realistic_fields(frame, tables, sample, rng, rows, start, seed, method, phone_block):
     surname = pl.col('_surname').replace_strict(tables['surname_romanization']['values'])
     romanized = tables['given_romanization']['values']
     given = pl.concat_str(pl.col('_first').replace_strict(romanized), pl.col('_last').replace_strict(romanized))
@@ -201,7 +194,7 @@ def _realistic_fields(frame, tables, sample, rng, rows, start, seed, method):
         _stem=rng.integers(0, 3, rows),
         _tail=rng.integers(0, 5, rows),
         _short=rng.integers(0, 1_000, rows),
-        _phone1=rng.integers(2_000, 10_000, rows),
+        _phone1=rng.integers(*PHONE_MIDDLES['legacy'], rows),
         _phone2=rng.integers(0, 10_000, rows),
         _domain=sample('email_domains'),
         _account_group=sample('account_groups'),
@@ -225,11 +218,16 @@ def _realistic_fields(frame, tables, sample, rng, rows, start, seed, method):
         ))
         for key, group in groups.items()
     ]
+    middle = pl.col('_phone1')
+    if phone_block == 'offrange':
+        # 이전과 같은 난수를 뽑고 국번만 옮겨 다른 열의 출력은 그대로 둔다.
+        low, high = PHONE_MIDDLES[phone_block]
+        middle = low + middle % (high - low)
     return frame.with_columns(
         person_id=(pl.int_range(start, start + rows) + person_id_start(seed, method)).cast(pl.String),
         _email_stem=stem,
         _email_local=pl.concat_str(stem, tail),
-        phone=pl.concat_str(pl.lit('010-'), _digits(pl.col('_phone1'), 4), pl.lit('-'), _digits(pl.col('_phone2'), 4)),
+        phone=pl.concat_str(pl.lit('010-'), _digits(middle, 4), pl.lit('-'), _digits(pl.col('_phone2'), 4)),
         account=pl.coalesce(accounts),
     )
 
@@ -251,12 +249,13 @@ def _marked_fields(frame, sample, rng, rows, start, method):
 
 
 def sample_chunk(rows, start, seed, tables, method='weighted', style='realistic', *,
-                 service_domain=None, public_mail_share=None):
+                 service_domain=None, public_mail_share=None, phone_block=None):
     if style not in STYLES:
         raise ValueError('생성 형식은 realistic 또는 marked여야 합니다.')
     if style == 'marked' and not set(tables['domains']['values']).issubset(DOMAINS):
         raise ValueError('marked에는 예약된 예시 이메일 도메인만 설정할 수 있습니다.')
     domain, share = email_settings(tables, service_domain=service_domain, public_mail_share=public_mail_share)
+    phone_block = phone_settings(tables, phone_block)
     rng = np.random.default_rng(seed)
 
     def sample(key, dtype=str):
@@ -288,7 +287,7 @@ def sample_chunk(rows, start, seed, tables, method='weighted', style='realistic'
         'job_group': sample('jobs'), 'household_size': sample('household_sizes', np.int64),
     })
     if style == 'realistic':
-        frame = _realistic_fields(frame, tables, sample, rng, rows, start, seed, method)
+        frame = _realistic_fields(frame, tables, sample, rng, rows, start, seed, method, phone_block)
     else:
         frame = _marked_fields(frame, sample, rng, rows, start, method)
     frame = frame.with_columns(order_count=sample('order_counts', np.int64), _category=sample('categories'))
@@ -339,16 +338,20 @@ def dataset_lock(directory):
         yield
 
 
+def _write_frame(frame, target, output_format):
+    if output_format == 'parquet':
+        frame.write_parquet(target, compression='zstd')
+    else:
+        frame.write_csv(target, line_terminator='\n')
+
+
 def _write_chunk(task):
     index, start, rows, seed, tables, method, style, path = task
     frame = sample_chunk(rows, start, seed, tables, method, style)
     with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
         temporary = Path(handle.name)
     try:
-        if path.suffix == '.parquet':
-            frame.write_parquet(temporary, compression='zstd')
-        else:
-            frame.write_csv(temporary, line_terminator='\n')
+        _write_frame(frame, temporary, path.suffix[1:])
         digest = sha256(temporary)
         temporary.replace(path)
     finally:
@@ -358,7 +361,7 @@ def _write_chunk(task):
 
 def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
              output_format='parquet', method='weighted', style='realistic', *,
-             service_domain=None, public_mail_share=None):
+             service_domain=None, public_mail_share=None, phone_block=None):
     if not 0 < rows < 100_000_000 or chunk_size < 1 or workers < 1 or seed < 0:
         raise ValueError('행 수는 1~99,999,999이며 청크 크기와 워커는 양수, 시드는 0 이상이어야 합니다.')
     if output_format not in ('parquet', 'csv') or method not in ('weighted', 'uniform'):
@@ -367,7 +370,8 @@ def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
         raise ValueError('생성 형식은 realistic 또는 marked여야 합니다.')
     tables, distribution_digest = distribution_snapshot(DISTRIBUTIONS)
     domain, share = email_settings(tables, service_domain=service_domain, public_mail_share=public_mail_share)
-    tables.update(service_domain=domain, public_mail_share=share)
+    block = phone_settings(tables, phone_block)
+    tables.update(service_domain=domain, public_mail_share=share, phone_block=block)
     as_of = reference_date(tables['as_of'])
     _birth_bounds(as_of, age_ranges(tables['age_bands']['values']), style)
     settings = {'version': MANIFEST_VERSION, 'rows': rows, 'chunk_size': chunk_size, 'seed': seed,
@@ -376,6 +380,9 @@ def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
     # 비율이 1이면 이전 설정으로 같은 청크와 목록을 만들고 이어서 쓸 수 있다.
     if share != 1:
         settings.update(service_domain=domain, public_mail_share=share)
+    # 이전 목록에 대역 표시가 없으면 기존 대역으로 해석한다.
+    if style == 'realistic' and block != 'legacy':
+        settings['phone_block'] = block
     sizes = chunk_sizes(rows, chunk_size)
     seeds = np.random.SeedSequence(seed).spawn(len(sizes))
     manifest_path = directory / 'manifest.json'
@@ -416,6 +423,28 @@ def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
             'reused_chunks': len(sizes) - len(tasks), 'format': output_format}
 
 
+def verify_chunk(path, *, rows, chunk_size, seed, index=0, method='weighted', style='realistic',
+                 service_domain=None, public_mail_share=None, phone_block=None, direct=False):
+    """같은 설정으로 파일을 다시 만들고 바이트가 같은지 확인한다."""
+    output_format = path.suffix.lower()[1:]
+    if output_format not in ('csv', 'parquet') or method not in ('weighted', 'uniform'):
+        raise ValueError('CSV 또는 Parquet 파일과 올바른 생성 방식을 지정하세요.')
+    start = index * chunk_size
+    if not 0 < rows < 100_000_000 or chunk_size < 1 or seed < 0 or index < 0 or start >= rows:
+        raise ValueError('검증할 청크의 행 수, 청크 크기, 시드와 번호를 확인하세요.')
+    if direct and (index or rows > chunk_size):
+        raise ValueError('직접 생성한 파일은 청크 번호가 0이고 한 청크에 들어가야 합니다.')
+    tables, _ = distribution_snapshot(DISTRIBUTIONS)
+    draw = seed if direct else np.random.SeedSequence(seed, spawn_key=(index,))
+    frame = sample_chunk(min(chunk_size, rows - start), start, draw, tables, method, style,
+                         service_domain=service_domain, public_mail_share=public_mail_share,
+                         phone_block=phone_block)
+    with TemporaryFile() as regenerated:
+        _write_frame(frame, regenerated, output_format)
+        regenerated.seek(0)
+        return hashlib.file_digest(regenerated, 'sha256').hexdigest() == sha256(path)
+
+
 def main(argv=None):
     import argparse
 
@@ -433,9 +462,24 @@ def main(argv=None):
     parser.add_argument('--style', choices=STYLES, default='realistic')
     parser.add_argument('--service-domain', help='이메일에 쓸 서비스 도메인')
     parser.add_argument('--public-mail-share', type=float, help='이전 도메인을 쓸 비율 (0~1)')
+    parser.add_argument('--phone-block', choices=PHONE_BLOCKS, help='전화 대역 (기본 offrange, 이전 legacy)')
+    parser.add_argument('--verify', type=Path, help='재생성한 청크와 대조할 CSV 또는 Parquet 파일')
+    parser.add_argument('--chunk-index', type=int, default=0, help='대조할 청크 번호 (0부터 시작)')
+    parser.add_argument('--direct', action='store_true', help='MCP처럼 시드를 직접 써서 만든 파일 대조')
     options = vars(parser.parse_args(argv))
     directory = DATA / options.pop('dataset')
+    path = options.pop('verify')
+    index = options.pop('chunk_index')
+    direct = options.pop('direct')
     try:
+        if path is not None:
+            options.pop('workers')
+            options.pop('output_format')
+            matches = verify_chunk(path, index=index, direct=direct, **options)
+            print('일치' if matches else '불일치')
+            return int(not matches)
+        if index or direct:
+            parser.error('--chunk-index와 --direct는 --verify와 함께 쓰세요.')
         report = generate(directory, **options)
     except (OSError, ValueError) as exc:
         parser.exit(1, f'실행 실패: {exc}\n')

@@ -30,7 +30,9 @@ def format_errors(rows, instance):
 def sealed(workdir):
     source, bundle, root, shares = (workdir / name for name in ("source.csv", "bundle.bin", "vault", "shares"))
     spec, _ = combokey._settings(None)
-    sample_chunk(24, 0, 145, spec).select(COLUMNS).write_csv(source)
+    generated = sample_chunk(24, 0, 145, spec)
+    legacy = sample_chunk(1, 0, 146, spec, phone_block="legacy")
+    pl.concat([generated.head(23), legacy]).select(COLUMNS).write_csv(source)
     vault.initialize(root, shares, shares=4, need=3)
     real, fake, words = vault.Vault(root).seal(source, bundle, copy_label="first")
     assert (real, fake) == (24, 48)
@@ -43,13 +45,17 @@ def test_bundle_and_one_row(sealed):
     _, originals = vault._read_csv(source)
     payload = bundle.read_bytes()
     header = json.loads(payload.split(b"\n", 1)[0])
-    assert set(header) == {"format", "version", "model", "table_sha256", "columns", "salt", "rows", "indexed"}
+    assert set(header) == {"format", "version", "model", "table_sha256", "columns", "salt", "rows", "indexed",
+                           "phone_block"}
+    assert header["version"] == 2
+    assert header["phone_block"] == "both"
     assert header["indexed"] == list(vault.CONTACTS)
     assert all(row[name].encode() not in payload for row in originals for name in ("name", "phone", "account"))
     assert all(len(items) == 72 for items in instance._index.values())
     genuine = min(instance._real)
     first = originals[0]
     assert instance.lookup("phone", first["phone"].replace("-", " ")) == first
+    assert instance.lookup("phone", originals[-1]["phone"]) == originals[-1]
     assert instance.lookup("account", first["account"].replace("-", "")) == first
     assert instance.open_row(genuine) == first
     assert instance.lookup("name", first["name"]) is None

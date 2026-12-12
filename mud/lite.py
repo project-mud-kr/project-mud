@@ -12,6 +12,20 @@ from .storage import CONFIGS
 
 DISTRIBUTIONS = CONFIGS / "distributions.json"
 CUSTOMER_COLUMNS = ("name", "birth_date", "gender", "rrn_masked", "sido", "sigungu", "phone", "account")
+PHONE_BLOCKS = ("offrange", "legacy")
+PHONE_MIDDLES = {"offrange": (1000, 2000), "legacy": (2000, 10000), "both": (1000, 10000)}
+
+
+def phone_settings(tables, phone_block=None):
+    block = tables.get("phone_block", PHONE_BLOCKS[0]) if phone_block is None else phone_block
+    if block not in PHONE_BLOCKS:
+        raise ValueError("phone_block은 offrange 또는 legacy여야 합니다.")
+    return block
+
+
+def phone_pattern(block, sep="-"):
+    first = {"offrange": "1", "legacy": "[2-9]", "both": "[1-9]"}[block]
+    return rf"010{sep}{first}[0-9]{{3}}{sep}[0-9]{{4}}"
 
 
 def snapshot(content):

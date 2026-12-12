@@ -427,7 +427,8 @@ class Gate:
             return self.vault.decoy_records(draw, n, scope=seed)
         if self._layout is None:
             spec, _ = combokey._settings(None)
-            self._layout = combokey.RowLayout(spec, lite.CUSTOMER_COLUMNS, False)
+            self._layout = combokey.RowLayout(spec, lite.CUSTOMER_COLUMNS, False,
+                                              phone_block=lite.phone_settings(spec))
         records = list(islice(lite.rows(self._layout, draw), n))
         label = self._digest("label", seed).hex()
         with self._transaction() as db:

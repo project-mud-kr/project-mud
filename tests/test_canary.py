@@ -123,7 +123,7 @@ def test_exports_keep_safe_formats():
         r"\d{4}[- ]?\d{4}[- ]?\d{4}[- ]?\d{4})(?!\d)"
     )
     assert all(not forbidden.search(str(value)) for row in rows for value in row.values())
-    assert all(re.fullmatch(r"010-[2-9]\d{3}-\d{4}", row["phone"]) for row in rows)
+    assert all(re.fullmatch(r"010-1\d{3}-\d{4}", row["phone"]) for row in rows)
     groups = {(3, 2, 6), (3, 6, 2, 3), (6, 2, 6), (4, 3, 5)}
     assert all(re.fullmatch(r"\d+(?:-\d+)+", row["account"])
                and tuple(map(len, row["account"].split("-"))) in groups for row in rows)

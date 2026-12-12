@@ -79,6 +79,7 @@ def test_stable_decoys_canary_rate_and_export_limit(workdir):
     seed = instance.attempt("시험 계정", ok=False).decoy_seed
     records = instance.decoy_export(seed, 12)
     assert all(not keymix.RRN.search(value) for row in records for value in row.values())
+    assert all(row["phone"].startswith("010-1") for row in records)
     assert instance.check_token("phone", records[0]["phone"])
     assert instance.decoy_records(seed, 2) == records[:2]
     with pytest.raises(ValueError):

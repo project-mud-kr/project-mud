@@ -241,7 +241,7 @@ for (const [name, gender, birth, phone, email, region, district, masked, account
   assert.ok(Object.hasOwn(tables.surnames, name.slice(0, -2)));
   assert.ok(Object.hasOwn(tables.genders, gender));
   assert.ok(birth < tables.as_of);
-  assert.match(phone, /^010-[2-9]\d{3}-\d{4}$/);
+  assert.match(phone, /^010-1\d{3}-\d{4}$/);
   assert.ok(Object.hasOwn(tables.email_domains, email.split('@')[1]));
   assert.ok(tables.sigungu[region].includes(district));
   assert.match(masked, /^\d{6}-[1-4]\*{6}$/);

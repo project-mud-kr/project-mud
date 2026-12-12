@@ -4,8 +4,9 @@ import re
 import polars as pl
 
 from .generator import (DISTRIBUTIONS, DOMAINS, LEGACY_SCHEMA, MANIFEST_VERSION, SCHEMA, STYLES,
-                        account_groups, age_ranges, chunk_path, chunk_sizes, dataset_lock, distribution_snapshot,
+                        age_ranges, chunk_path, chunk_sizes, dataset_lock, distribution_snapshot,
                         email_settings, email_stems, masked_rrn, person_id_start, probabilities, reference_date)
+from .lite import account_groups, phone_pattern, phone_settings
 from .storage import read_json, sha256, write_json
 
 
@@ -30,7 +31,7 @@ def _email_domains(tables, style, *, service_domain=None, public_mail_share=None
     return domains
 
 
-def _realistic_checks(tables, first_id, domains=None):
+def _realistic_checks(tables, first_id, domains=None, *, phone_block=None):
     if domains is None:
         domains = _email_domains(tables, 'realistic')
     email = pl.col('email').str.splitn('@', 2)
@@ -56,7 +57,7 @@ def _realistic_checks(tables, first_id, domains=None):
                   | ~pl.any_horizontal(stem == value for value in email_stems(surname, given)).fill_null(False)),
         'email_birth_date': date_tail & ~(tail == birth.dt.strftime('%y')) & ~(tail == birth.dt.strftime('%Y'))
                             & ~(tail == birth.dt.strftime('.%m%d')),
-        'phone': ~pl.col('phone').str.contains(r'^010-[2-9][0-9]{3}-[0-9]{4}$'),
+        'phone': ~pl.col('phone').str.contains('^' + phone_pattern(phone_block or phone_settings(tables)) + '$'),
         'account': ~pl.col('account').str.contains(r'^(?:' + account_pattern + r')$'),
         'sido_sigungu': ~pl.concat_str('sido', 'sigungu', separator='/').is_in(districts),
         'order_category': (orders < 0) | ((orders == 0) != (category == '없음'))
@@ -151,6 +152,7 @@ def _inspect(directory):
         raise ValueError('데이터 목록 설정을 읽을 수 없습니다.')
 
     tables, distribution_digest = distribution_snapshot(DISTRIBUTIONS)
+    tables['phone_block'] = phone_settings(tables, settings.get('phone_block', 'legacy'))
     # 이메일 설정이 없는 기존 목록에는 이전 도메인만 들어 있다.
     domains = _email_domains(
         tables, style, service_domain=settings.get('service_domain'), public_mail_share=settings.get('public_mail_share', 1),

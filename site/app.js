@@ -16,7 +16,7 @@ const encoder = new TextEncoder();
 const decimal = (number, width) => String(number).padStart(width, '0');
 const integer = (size, random = Math.random) => Math.floor(random() * size);
 const pick = (values, random) => values[integer(values.length, random)];
-const phoneStart = random => 2000 + integer(8000, random);
+const phoneStart = random => 1000 + integer(8000, random) % 1000;
 const phoneEnd = random => decimal(integer(10000, random), 4);
 const formatPhone = (start, end) => `010-${start}-${end}`;
 const maskPhone = phone => phone.replace(/-\d+-/, '-****-');

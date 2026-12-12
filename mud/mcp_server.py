@@ -148,21 +148,26 @@ def _save_table(path, write, *, placements=None):
 
 @_tool
 def generate_records(rows: int, seed: int = 141, style: str = "realistic", output_dir: str | None = None,
-                     service_domain: str | None = None, public_mail_share: float | None = None) -> dict:
+                     service_domain: str | None = None, public_mail_share: float | None = None,
+                     phone_block: str | None = None) -> dict:
     """가짜 고객 자료를 만듭니다. 이메일은 기본으로 example.com 도메인만 씁니다.
 
     service_domain으로 도메인을 바꾸고 public_mail_share(0~1)로 이전 도메인을 섞습니다.
+    phone_block은 기본 offrange이며, 이전 대역을 재현할 때 legacy를 씁니다.
     50건 초과 시 output_dir에 CSV로 저장합니다.
     """
     _check_count(rows)
     if type(seed) is not int or seed < 0 or style not in generator.STYLES:
         raise ToolInputError("시드는 0 이상의 정수이고 스타일은 realistic 또는 marked여야 합니다.")
+    if phone_block is not None and phone_block not in generator.PHONE_BLOCKS:
+        raise ToolInputError("phone_block은 offrange 또는 legacy여야 합니다.")
     if rows > INLINE_LIMIT and output_dir is None:
         raise ToolInputError("50건을 넘으면 저장할 폴더를 지정하세요.")
     directory = _local_path(output_dir, directory=True) if output_dir is not None else None
     try:
         frame = generator.sample_chunk(rows, 0, seed, read_json(generator.DISTRIBUTIONS), style=style,
-                                       service_domain=service_domain, public_mail_share=public_mail_share)
+                                       service_domain=service_domain, public_mail_share=public_mail_share,
+                                       phone_block=phone_block)
     except generator.EmailSettingsError as error:
         raise ToolInputError(str(error)) from None
     if rows <= INLINE_LIMIT:

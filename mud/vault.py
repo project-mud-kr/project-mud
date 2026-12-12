@@ -254,16 +254,25 @@ class Vault:
             from .profiles import Profile
 
             model = Profile(spec)
-        layout = combokey.RowLayout(spec, columns, profile is not None)
         identity = [name for name in CONTACTS if not model and name in columns]
         real_count = len(originals)
         fake_count = math.ceil(real_count * fake_ratio)
+        phone_block = "legacy"
+        if "phone" in identity:
+            blocks = {"offrange" if row["phone"].startswith("010-1") else "legacy" for row in originals}
+            if fake_count:
+                blocks.add(lite.phone_settings(spec))
+            phone_block = "both" if len(blocks) == 2 else next(iter(blocks), "legacy")
+        layout = combokey.RowLayout(spec, columns, profile is not None, phone_block=phone_block)
         total = real_count + fake_count
         salt = secrets.token_bytes(16)
         index_key = _mac(self._keys["index"], salt)
-        header = {"format": FORMAT, "version": 1, "model": "profile" if profile else "people",
+        header = {"format": FORMAT, "version": 2 if phone_block != "legacy" else 1,
+                  "model": "profile" if profile else "people",
                   "table_sha256": digest, "columns": columns, "salt": salt.hex(),
                   "rows": total, "indexed": identity}
+        if phone_block != "legacy":
+            header["phone_block"] = phone_block
         genuine = _positions(self._keys["mark"], salt, total, real_count)
         excluded = {(name, honeycheck.normalize(row[name])) for row in originals for name in identity}
         fakes = []
@@ -353,8 +362,11 @@ class Vault:
         digest.update(payload)
         if not hmac.compare_digest(digest.hexdigest(), record[0]):
             raise ValueError("묶음이 만들어진 뒤 달라졌습니다.")
-        if header["format"] != FORMAT or header["version"] != 1:
+        if header["format"] != FORMAT or header["version"] not in (1, 2):
             raise ValueError("묶음의 형식을 확인하세요.")
+        phone_block = header.get("phone_block") if header["version"] == 2 else "legacy"
+        if phone_block not in lite.PHONE_MIDDLES:
+            raise ValueError("묶음의 전화 대역을 확인하세요.")
         digest = header["table_sha256"]
         if not re.fullmatch(r"[a-f0-9]{64}", digest):
             raise ValueError("묶음의 분포표 확인값 형식이 잘못되었습니다.")
@@ -367,7 +379,9 @@ class Vault:
             spec, _ = combokey._open_settings(header, profile)
         self.bundle, self.columns, self.identity = path, header["columns"], header["indexed"]
         self._account_groups = tuple(lite.account_groups(spec).values()) if "account" in self.identity else ()
-        self._layout = combokey.RowLayout(spec, self.columns, header["model"] == "profile")
+        self._layout = combokey.RowLayout(spec, self.columns, header["model"] == "profile", phone_block=phone_block)
+        self._decoy_layout = (combokey.RowLayout(spec, self.columns, False, phone_block=lite.phone_settings(spec))
+                              if "phone" in self.identity else self._layout)
         self._payload, self._total, self._real_count = payload, header["rows"], record[1]
         self._salt = bytes.fromhex(salt)
         self._real = _positions(self._keys["mark"], self._salt, self._total, self._real_count)
@@ -501,7 +515,7 @@ class Vault:
         if column not in self.identity:
             return False
         text = honeycheck.normalize(value)
-        if column == "phone" and re.fullmatch(r"010[2-9][0-9]{7}", text):
+        if column == "phone" and re.fullmatch(lite.phone_pattern("both", sep=""), text):
             row[column] = f"{text[:3]}-{text[3:7]}-{text[7:]}"
             return True
         if column == "account" and re.fullmatch(r"[0-9]+", text) and not keymix.RRN.search(text):
@@ -520,7 +534,7 @@ class Vault:
     def _synthetic(self, caller, kind, column, value, number):
         request = _json([caller, kind, column, value, number])
         seed = _mac(self._keys["honey"], self._salt, request)
-        for row in islice(lite.rows(self._layout, seed), 64):
+        for row in islice(lite.rows(self._decoy_layout, seed), 64):
             echoed = self._echo(column, value, row)
             candidates = [name for name in self.identity if not (echoed and name == column)]
             if all(self._find(name, row[name]) is None for name in candidates):
@@ -531,10 +545,10 @@ class Vault:
     def _decoy_rows(self, seed, count):
         if self.bundle is None:
             spec, _ = combokey._settings(None)
-            layout = combokey.RowLayout(spec, lite.CUSTOMER_COLUMNS, False)
+            layout = combokey.RowLayout(spec, lite.CUSTOMER_COLUMNS, False, phone_block=lite.phone_settings(spec))
             identity = CONTACTS
         else:
-            layout, identity = self._layout, self.identity
+            layout, identity = self._decoy_layout, self.identity
         records = []
         for row in islice(lite.rows(layout, seed), count * 64):
             if self.bundle is None or all(self._find(name, row[name]) is None for name in identity):

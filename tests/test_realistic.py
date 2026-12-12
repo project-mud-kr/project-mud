@@ -4,7 +4,7 @@ import re
 import polars as pl
 import pytest
 
-from mud import generator
+from mud import generator, validator
 from mud.generator import DISTRIBUTIONS, dubeolsik, generate, sample_chunk
 from mud.storage import read_json, sha256, write_json
 from mud.validator import LEGACY_DISTRIBUTION_SHA256, PREVIOUS_DISTRIBUTION_SHA256, validate
@@ -21,7 +21,9 @@ def test_realistic_values_are_reproducible():
                for row in frame.iter_rows() for value in row)
     assert frame['person_id'].n_unique() == frame.height
     assert all(re.fullmatch(r'[1-9]\d{7,9}', value) for value in frame['person_id'])
-    assert all(re.fullmatch(r'010-[2-9]\d{3}-\d{4}', value) for value in frame['phone'])
+    assert all(re.fullmatch(r'010-1\d{3}-\d{4}', value) for value in frame['phone'])
+    legacy = sample_chunk(4_000, 0, 55, tables, phone_block='legacy')
+    assert frame.drop('phone').equals(legacy.drop('phone'))
 
     groups = set()
     for account in frame['account']:
@@ -51,7 +53,7 @@ def test_realistic_values_are_reproducible():
 ])
 def test_legacy_email_distribution_matches_original_csv(style, method, digest):
     tables = read_json(DISTRIBUTIONS)
-    frame = sample_chunk(1_000, 0, 141, tables, method, style, public_mail_share=1)
+    frame = sample_chunk(1_000, 0, 141, tables, method, style, public_mail_share=1, phone_block='legacy')
     assert hashlib.sha256(frame.write_csv().encode('utf-8')).hexdigest() == digest
 
 
@@ -148,7 +150,7 @@ def test_legacy_manifests_are_read(workdir, monkeypatch, style):
     tables['as_of'] = '2025-01-01'
     write_json(config, tables)
     monkeypatch.setattr(generator, 'DISTRIBUTIONS', config)
-    generate(workdir, rows=10, style=style, public_mail_share=1)
+    generate(workdir, rows=10, style=style, public_mail_share=1, phone_block='legacy')
     chunk_path = workdir / 'chunk-000000.parquet'
     pl.read_parquet(chunk_path).drop('gender', 'rrn_masked', 'password').write_parquet(chunk_path)
     manifest_path = workdir / 'manifest.json'
@@ -218,3 +220,44 @@ def test_validator_counts_new_field_violations(workdir):
         assert report['violations'][name] == 1
     assert report['violations']['rrn_masked_match'] == 2
     assert report['violations']['resident_id_pattern'] == 0
+
+
+def test_phone_block_settings_and_resume(workdir, monkeypatch):
+    config = workdir / 'distributions.json'
+    tables = read_json(DISTRIBUTIONS)
+    write_json(config, {**tables, 'phone_block': 'legacy'})
+    monkeypatch.setattr(generator, 'DISTRIBUTIONS', config)
+    monkeypatch.setattr(validator, 'DISTRIBUTIONS', config)
+    generate(workdir, rows=10)
+    manifest = read_json(workdir / 'manifest.json')
+    assert 'phone_block' not in manifest['settings']
+    assert validate(workdir, workdir / 'validation.json')['passed']
+    assert generate(workdir, rows=10, phone_block='legacy')['reused_chunks'] == 1
+    with pytest.raises(ValueError, match='설정'):
+        generate(workdir, rows=10, phone_block='offrange')
+    with pytest.raises(ValueError, match='phone_block'):
+        generate(workdir, rows=10, phone_block='unknown')
+    current = workdir / 'current'
+    generate(current, rows=10, phone_block='offrange')
+    assert validate(current, current / 'validation.json')['passed']
+    path = current / 'chunk-000000.parquet'
+    pl.read_parquet(path).with_columns(phone=pl.lit('010-2000-0000')).write_parquet(path)
+    current_manifest = read_json(current / 'manifest.json')
+    current_manifest['chunks']['0']['sha256'] = sha256(path)
+    write_json(current / 'manifest.json', current_manifest)
+    assert validate(current, current / 'validation.json')['violations']['phone'] == 10
+
+
+@pytest.mark.parametrize('output_format', ['csv', 'parquet'])
+def test_verify_chunk_detects_changes_and_wrong_seed(workdir, capsys, output_format):
+    generate(workdir, rows=13, chunk_size=5, seed=61, output_format=output_format)
+    path = generator.chunk_path(workdir, 2, output_format)
+    options = ['--verify', str(path), '--rows', '13', '--chunk-size', '5', '--chunk-index', '2']
+    assert generator.main([*options, '--seed', '61']) == 0
+    assert capsys.readouterr().out.strip() == '일치'
+    assert generator.main([*options, '--seed', '62']) == 1
+    assert capsys.readouterr().out.strip() == '불일치'
+    data = path.read_bytes()
+    path.write_bytes(data[:-1] + bytes([data[-1] ^ 1]))
+    assert generator.main([*options, '--seed', '61']) == 1
+    assert capsys.readouterr().out.strip() == '불일치'

@@ -38,6 +38,8 @@ def main(argv=None):
                      help='realistic: 실제 자료처럼 보이는 값, marked: TEST 표식이 붙은 교육용 값')
     gen.add_argument('--service-domain', help='이메일에 쓸 서비스 도메인(기본 example.com)')
     gen.add_argument('--public-mail-share', type=float, help='이전 메일 도메인 분포를 섞는 비율 0~1(기본 0)')
+    gen.add_argument('--phone-block', choices=('offrange', 'legacy'),
+                     help='전화 대역. offrange(기본): 이동전화 배정 범위 밖 국번, legacy: 이전 대역')
 
     check = commands.add_parser('validate', help='데이터 검증 및 집계')
     check.add_argument('--dataset', type=_dataset_name, default='sample')
@@ -66,7 +68,7 @@ def main(argv=None):
             report = generate(DATA / args.dataset, rows=args.rows, chunk_size=args.chunk_size,
                               seed=args.seed, workers=args.workers, output_format=args.format, method=args.method,
                               style=args.style, service_domain=args.service_domain,
-                              public_mail_share=args.public_mail_share)
+                              public_mail_share=args.public_mail_share, phone_block=args.phone_block)
             print(f"{report['rows']:,}행 · 새 청크 {report['written_chunks']}개 · 재사용 {report['reused_chunks']}개")
         elif args.command == 'validate':
             from .validator import validate

@@ -23,12 +23,15 @@ from tempfile import NamedTemporaryFile
 from time import perf_counter, time_ns
 import warnings
 
-from .lite import DISTRIBUTIONS, account_groups, birth_cutoffs, numeric_settings, reference_date, snapshot
+from .lite import (DISTRIBUTIONS, PHONE_MIDDLES, account_groups, birth_cutoffs, numeric_settings,
+                   phone_pattern, reference_date, snapshot)
 from .storage import CONFIGS, DATA, sha256
 
 
-VERSION = 1
-PASS_VERSION = 2
+LEGACY_VERSION = 1
+LEGACY_PASS_VERSION = 2
+VERSION = 3
+PASS_VERSION = 4
 SPACE = 1 << 128
 BYTES = 16
 SCRYPT_N = 1 << 15
@@ -218,7 +221,7 @@ def _masked(row):
     return f"{birthday:%y%m%d}-{code}******"
 
 
-def _people_fields(tables, columns):
+def _people_fields(tables, columns, phone_block):
     def values(name):
         return tables[name]["values"]
 
@@ -284,10 +287,11 @@ def _people_fields(tables, columns):
     fields["rrn_masked"] = _derived(_masked, "birth_date", "gender")
 
     def split_phone(value, _):
-        a, b = _checked_match(r"010-([2-9][0-9]{3})-([0-9]{4})", value).groups()
-        return (int(a + b),)
+        _checked_match(phone_pattern(phone_block), value)
+        return (int(value[4:8] + value[9:]),)
 
-    phone = _Uniform(20_000_000, 100_000_000)
+    low, high = PHONE_MIDDLES[phone_block]
+    phone = _Uniform(low * 10_000, high * 10_000)
     fields["phone"] = _parts((lambda *_: phone,), split_phone,
                              lambda parts, _: f"010-{parts[0] // 10_000:04d}-{parts[0] % 10_000:04d}")
     groups = account_groups(tables)
@@ -344,9 +348,9 @@ def _profile_fields(spec, columns):
 
 class RowLayout:
     """공개 분포표와 열로 한 행의 값 형식을 정한다."""
-    def __init__(self, spec, columns, profile):
+    def __init__(self, spec, columns, profile, *, phone_block="legacy"):
         self.columns = columns
-        available = _profile_fields(spec, columns) if profile else _people_fields(spec, columns)
+        available = _profile_fields(spec, columns) if profile else _people_fields(spec, columns, phone_block)
         if missing := set(columns) - available.keys():
             raise ValueError(f"지원하지 않는 열이 {len(missing)}개 있습니다. --drop-columns로 뺄 수 있습니다.")
         self.fields = [(name, field) for name, field in available.items() if name in columns]
@@ -370,6 +374,11 @@ class RowLayout:
             row[name] = field.decode(points[start:end], row)
             start = end
         return [row[name] for name in self.columns]
+
+
+def _bundle_layout(spec, header):
+    block = header["phone_block"] if header["version"] in (VERSION, PASS_VERSION) else "legacy"
+    return RowLayout(spec, header["columns"], header["model"] == "profile", phone_block=block)
 
 
 def _settings(path):
@@ -559,10 +568,13 @@ def _read_header(stream):
             raise ValueError
         header = json.loads(line)
         if (header["format"] != "mud-combo" or type(header["version"]) is not int
-                or header["version"] not in (VERSION, PASS_VERSION) or header["model"] not in ("people", "profile")
+                or header["version"] not in (LEGACY_VERSION, LEGACY_PASS_VERSION, VERSION, PASS_VERSION)
+                or header["model"] not in ("people", "profile")
                 or not re.fullmatch(r"[a-f0-9]{64}", header["table_sha256"])
                 or not re.fullmatch(r"[a-f0-9]{32}", header["salt"])
                 or not re.fullmatch(r"[0-9]{20}", header["rows"])):
+            raise ValueError
+        if header["version"] in (VERSION, PASS_VERSION) and header.get("phone_block") not in ("offrange", "both"):
             raise ValueError
         settings = header["scrypt"]
         if (settings != _scrypt_settings(settings["n"])
@@ -581,6 +593,19 @@ def _csv_writer(stream):
 def _check_words(digest):
     prefix = int(digest[:5], 16)
     return " ".join(CHECK_WORDS[(prefix >> shift) & 31] for shift in (15, 10, 5, 0))
+
+
+def _source_phone_block(reader, names):
+    # 전화 대역만으로 원래 행과 틀린 키로 푼 행을 가르기 어렵게 한다.
+    index = names.index("phone")
+    pattern = re.compile(phone_pattern("both"))
+    blocks = set()
+    for values in reader:
+        if len(values) == len(names) and pattern.fullmatch(values[index]):
+            blocks.add("offrange" if values[index][4] == "1" else "legacy")
+            if len(blocks) == 2:
+                return "both"
+    return next(iter(blocks), "offrange")
 
 
 def encode_row(layout, key, row, values):
@@ -613,10 +638,21 @@ def seal(source, store, keys, *, profile=None, drop_columns=(), drop_unsupported
             from .profiles import Profile
 
             Profile(spec)
-        layout = RowLayout(spec, columns, profile is not None)
-        version = VERSION if passphrase is None else PASS_VERSION
+        phone_block = "legacy"
+        if profile is None and "phone" in columns:
+            phone_block = _source_phone_block(reader, names)
+            incoming.seek(0)
+            reader = csv.reader(incoming, strict=True)
+            next(reader)
+        if phone_block != "legacy":
+            version = VERSION if passphrase is None else PASS_VERSION
+        else:
+            version = LEGACY_VERSION if passphrase is None else LEGACY_PASS_VERSION
         header = {"format": "mud-combo", "version": version, "model": "profile" if profile else "people",
                   "table_sha256": digest, "columns": columns, "salt": salt.hex(), "scrypt": settings}
+        if phone_block != "legacy":
+            header["phone_block"] = phone_block
+        layout = _bundle_layout(spec, header)
         key = _derive_key(keys, salt, settings, passphrase)
         digest = hashlib.sha256() if check_out is not None or show_words is not None else None
         if digest is not None:
@@ -678,11 +714,11 @@ def open_store(store, output, keys, *, profile=None, check=None, passphrase=None
         expected = contents[:16]
     with store.open("rb") as incoming:
         header = _read_header(incoming)
-        if (header["version"] == PASS_VERSION) != (passphrase is not None):
+        if (header["version"] in (LEGACY_PASS_VERSION, PASS_VERSION)) != (passphrase is not None):
             raise ValueError("묶음을 만들 때와 같은 조각 지정 방식(--key-dir 또는 --keys)을 쓰세요.")
         spec, settings_path = _open_settings(header, profile)
         _check_paths((output,), [settings_path])
-        layout = RowLayout(spec, header["columns"], header["model"] == "profile")
+        layout = _bundle_layout(spec, header)
         rows = int(header["rows"])
         row_bytes = layout.width * BYTES
         if os.fstat(incoming.fileno()).st_size - incoming.tell() != rows * row_bytes:
@@ -714,7 +750,7 @@ def _format_errors(frame, tables):
 
     # 기존 검사에서 이 시범의 CSV에 있는 열만 사용한다.
     results = _chunk_checks(frame, tables, "realistic", "weighted", 0, reference_date(tables["as_of"]))
-    expressions = {**_realistic_checks(tables, 0), **_new_field_checks("realistic")}
+    expressions = {**_realistic_checks(tables, 0, phone_block="both"), **_new_field_checks("realistic")}
     selected = [expr.fill_null(True).sum().alias(name) for name, expr in expressions.items()
                 if set(expr.meta.root_names()) <= set(frame.columns)]
     if selected:
@@ -790,7 +826,7 @@ def selftest(rows=10_000, orders=200, *, n=SCRYPT_N):
         seal(source, store, pieces, n=n)
         with store.open("rb") as stream:
             header = _read_header(stream)
-            layout = RowLayout(tables, header["columns"], False)
+            layout = _bundle_layout(tables, header)
             size = layout.width * BYTES
             chunks = [stream.read(size) for _ in range(int(header["rows"]))]
         start = perf_counter()
