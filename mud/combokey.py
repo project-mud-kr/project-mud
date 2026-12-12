@@ -23,10 +23,7 @@ from tempfile import NamedTemporaryFile
 from time import perf_counter, time_ns
 import warnings
 
-from .generator import (
-    DISTRIBUTIONS, _birth_bounds, account_groups, age_ranges, distribution_snapshot, reference_date,
-)
-from .profiles import Profile
+from .lite import DISTRIBUTIONS, account_groups, birth_cutoffs, numeric_settings, reference_date, snapshot
 from .storage import CONFIGS, DATA, sha256
 
 
@@ -261,14 +258,12 @@ def _people_fields(tables, columns):
 
     as_of = reference_date(tables["as_of"])
     bands = values("age_bands")
-    ranges = age_ranges(bands)
-    first_age, cutoffs = _birth_bounds(as_of, ranges, "realistic")
-    age_weights = {age: Fraction(str(weight)) / (int(end) - int(start) + 1)
+    ranges = [tuple(map(int, band.split("-"))) for band in bands]
+    cutoffs = birth_cutoffs(as_of, ranges)
+    age_weights = {age: Fraction(str(weight)) / (end - start + 1)
                    for (start, end), weight in zip(ranges, bands.values(), strict=True)
-                   for age in range(int(start), int(end) + 1)}
-    epoch = date(1970, 1, 1).toordinal()
-    dates = {age: _Uniform(int(cutoffs[age - first_age + 1]) + epoch + 1,
-                          int(cutoffs[age - first_age]) + epoch + 1) for age in age_weights}
+                   for age in range(start, end + 1)}
+    dates = {age: _Uniform(cutoffs[age + 1] + 1, cutoffs[age] + 1) for age in age_weights}
 
     def split_date(value, _):
         try:
@@ -325,24 +320,24 @@ def _people_fields(tables, columns):
 
 def _profile_fields(spec, columns):
     fields = {}
-    checked = Profile(spec)
-    raw_columns = {raw["name"]: raw for raw in spec["columns"]}
-    for name, column in checked.columns.items():
+    for column in spec["columns"]:
+        name = column["name"]
         if name not in columns:
             continue
         kind = column["type"]
         if kind == "category":
-            values = raw_columns[name]["values"]
+            values = column["values"]
             if any(re.search(r"(?:^|\D)(?:[0-9]{13}|[0-9]{6}-[0-9]{7})(?:\D|$)", value)
                    for value in values):
                 raise ValueError("분야 범주에 가리지 않은 주민등록번호 형식이 있습니다.")
             fields[name] = _single(_Weighted(values))
         elif kind in {"normal", "lognormal", "uniform"}:
-            fields[name] = _single(_Numeric(kind, column["params"], column["bounds"], column["decimals"]))
+            fields[name] = _single(_Numeric(kind, *numeric_settings(column, kind, column["decimals"])))
         elif kind == "by_category":
+            distribution = column["distribution"]
             fields[name] = _conditional(column["source"], {
-                category: _Numeric(column["distribution"], params, column["ranges"][category], column["decimals"])
-                for category, params in column["params"].items()
+                category: _Numeric(distribution, *numeric_settings({**column, **case}, distribution, column["decimals"]))
+                for category, case in column["cases"].items()
             })
     return fields
 
@@ -378,10 +373,7 @@ class RowLayout:
 
 
 def _settings(path):
-    if path is None:
-        return distribution_snapshot(DISTRIBUTIONS)
-    data = path.read_bytes()
-    return json.loads(data), hashlib.sha256(data).hexdigest()
+    return snapshot((DISTRIBUTIONS if path is None else path).read_bytes())
 
 
 def _open_settings(header, path):
@@ -617,6 +609,10 @@ def seal(source, store, keys, *, profile=None, drop_columns=(), drop_unsupported
             raise ValueError("--drop-columns에 입력 CSV에 없는 열이 있습니다.")
         columns = [name for name in names if name not in dropped]
         _check_columns(columns)
+        if profile is not None:
+            from .profiles import Profile
+
+            Profile(spec)
         layout = RowLayout(spec, columns, profile is not None)
         version = VERSION if passphrase is None else PASS_VERSION
         header = {"format": "mud-combo", "version": version, "model": "profile" if profile else "people",
@@ -764,7 +760,7 @@ def selftest(rows=10_000, orders=200, *, n=SCRYPT_N):
 
     if rows < 4 or not 1 <= orders < math.factorial(10):
         raise ValueError("시험에는 4행 이상과 유효한 틀린 순서 수가 필요합니다.")
-    tables, _ = distribution_snapshot(DISTRIBUTIONS)
+    tables, _ = _settings(None)
     schema = {name: dtype for name, dtype in SCHEMA.items() if name not in {"email", "password", "person_id"}}
     original = sample_chunk(rows, 0, 141, tables).select(list(schema))
     shifted = {**tables, "sido": {**tables["sido"], "values": {next(iter(tables["sido"]["values"])): 1}}}

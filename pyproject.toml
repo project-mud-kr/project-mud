@@ -10,6 +10,7 @@ dynamic = ["dependencies"]
 
 [project.optional-dependencies]
 mcp = ["mcp>=2.3,<3"]
+guard = ["fastapi>=0.115,<1", "uvicorn>=0.34,<1"]
 
 [tool.setuptools]
 packages = ["mud", "configs"]

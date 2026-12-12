@@ -15,6 +15,10 @@ python -m mud.health
 - 한 출처에서 오류가 나도 나머지 출처는 끝까지 모읍니다. 이때 결과를 쓴 뒤 종료 코드 `1`을 돌려줍니다.
 - 출처를 하나도 등록하지 않았으면 화면에 `측정 전`이 나옵니다.
 
+## 설치
+
+시험 자료 생성과 공지 대시보드를 함께 쓰면 `python -m pip install .`로 설치합니다. 금고 조회와 문지기만 파이썬에 붙이면 `python -m pip install --no-deps .`로 설치합니다. 내부 HTTP 창구까지 띄우려면 이어서 `python -m pip install -r requirements-guard.txt`를 실행합니다. [금고 설치와 실측](VAULT.md#가볍게-쓰기)
+
 ## 공지 출처 추가
 
 `configs/sources.json`에는 KISA 공지사항과 보도자료 RSS가 들어 있습니다.

@@ -1,6 +1,7 @@
 """내부 금고 창구의 인증과 한 건 응답을 확인한다."""
 
 import hashlib
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -8,6 +9,7 @@ from contextlib import closing
 
 from fastapi.testclient import TestClient
 import pytest
+import uvicorn
 
 from mud import combokey, vault, vault_service
 from mud.generator import sample_chunk
@@ -137,12 +139,15 @@ def test_remote_bind_requires_opt_in(sealed, host, capsys):
 def test_cli_serves_http_without_access_log_and_allows_explicit_remote(sealed, monkeypatch):
     root, bundle = sealed
     calls = []
-    monkeypatch.setattr(vault_service.uvicorn, "run", lambda app, **options: calls.append(options))
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: calls.append(options))
+    monkeypatch.setenv("MUD_HMAC_KEY", secrets.token_hex(32))
     args = ["--vault-dir", str(root), "--store", str(bundle)]
     assert vault_service.main(args) == 0
     assert vault_service.main([*args, "--host", "0.0.0.0", "--allow-remote"]) == 0
+    assert vault_service.main([*args, "--decoy-after-fails", "2"]) == 0
     assert calls == [dict(host="127.0.0.1", port=8090, workers=1, ws="none", access_log=False),
-                     dict(host="0.0.0.0", port=8090, workers=1, ws="none", access_log=False)]
+                     dict(host="0.0.0.0", port=8090, workers=1, ws="none", access_log=False),
+                     dict(host="127.0.0.1", port=8090, workers=1, ws="none", access_log=False, proxy_headers=False)]
 
 
 def test_body_limit_also_applies_to_streamed_requests(service):
@@ -193,3 +198,30 @@ def test_only_health_and_single_record_routes_are_exposed(service):
 def test_dashboard_import_does_not_load_vault_service():
     subprocess.run([sys.executable, "-B", "-c",
                     'import sys, mud.web; assert "mud.vault_service" not in sys.modules'], check=True)
+
+
+def test_optional_token_gate_separates_sources_and_never_echoes_real_records(sealed, monkeypatch):
+    monkeypatch.setenv("MUD_HMAC_KEY", secrets.token_hex(32))
+    now = 1000
+    instance = vault.Vault(*sealed, clock=lambda: now, response_floor=0)
+    real = instance._row(min(instance._real))
+    app = vault_service.create_app(instance, decoy_after_fails=2)
+    headers = credentials(instance, "시험용 호출자")
+    invalid = {"Authorization": "Bearer incorrect"}
+    with (TestClient(app, client=("192.0.2.19", 1234)) as first,
+          TestClient(app, client=("192.0.2.20", 1234)) as second):
+        assert lookup(first, {}, real["phone"]).status_code == 401
+        assert lookup(first, invalid, real["phone"]).status_code == 401
+        assert lookup(first, headers, real["phone"]).json()["record"] == real
+        response = lookup(first, invalid, real["phone"])
+        assert response.status_code == 200
+        fake = response.json()["record"]
+        assert fake.keys() == real.keys()
+        for name in vault.CONTACTS:
+            assert instance._find(name, fake[name]) is None
+            assert instance.check_token(name, fake[name])
+        assert lookup(first, headers, real["phone"]).json() == response.json()
+        assert lookup(second, headers, real["phone"]).json()["record"] == real
+        assert lookup(second, invalid, real["phone"]).status_code == 401
+        now += 900
+        assert lookup(first, headers, real["phone"]).json()["record"] == real

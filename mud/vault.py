@@ -7,6 +7,7 @@ import csv
 import hashlib
 import hmac
 from io import StringIO
+from itertools import islice
 import json
 import math
 import os
@@ -20,9 +21,7 @@ import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter, sleep, time
 
-from . import combokey, honeycheck, keymix
-from .generator import account_groups, sample_chunk
-from .profiles import Profile
+from . import combokey, honeycheck, keymix, lite
 from .storage import DATA
 
 
@@ -171,6 +170,8 @@ def _read_csv(path, *, empty=False):
 def _generated(spec, profile, columns, count, seed):
     if not count:
         return []
+    from .generator import sample_chunk
+
     source = profile.generate(count, seed) if profile else sample_chunk(count, 0, seed, spec)
     return [dict(zip(columns, row, strict=True))
             for row in csv.reader(StringIO(source.select(columns).write_csv(include_header=False), newline=""))]
@@ -246,9 +247,14 @@ class Vault:
         if set(drop_columns) - set(names):
             raise ValueError("입력에 없는 열은 뺄 수 없습니다.")
         columns = [name for name in names if name not in drop_columns]
-        spec, digest = combokey._settings(profile)
+        table = (profile or lite.DISTRIBUTIONS).read_bytes()
+        spec, digest = lite.snapshot(table)
+        model = None
+        if profile is not None:
+            from .profiles import Profile
+
+            model = Profile(spec)
         layout = combokey.RowLayout(spec, columns, profile is not None)
-        model = Profile(spec) if profile else None
         identity = [name for name in CONTACTS if not model and name in columns]
         real_count = len(originals)
         fake_count = math.ceil(real_count * fake_ratio)
@@ -312,6 +318,7 @@ class Vault:
                             (salt.hex(), tag) for row in fakes
                             if (tag := _trace_tag(self._keys["index"], salt, columns, row, CONTACTS)) not in genuine_tags
                         ))
+                    self._save_table(header["table_sha256"], table)
                     os.link(temporary, out)
                     published = True
             except (OSError, sqlite3.Error):
@@ -319,6 +326,16 @@ class Vault:
                     out.unlink()
                 raise
         return real_count, fake_count, _words(columns, originals)
+
+    def _save_table(self, digest, content):
+        path = self.root / f"table-{digest}.json"
+        if path.is_file():
+            if path.read_bytes() != content:
+                raise ValueError("금고의 분포표가 달라졌습니다.")
+            return
+        with _staged(path) as temporary:
+            temporary.write_bytes(content)
+            os.link(temporary, path)
 
     def _load_bundle(self, path, profile):
         with path.open("rb") as stream:
@@ -338,11 +355,19 @@ class Vault:
             raise ValueError("묶음이 만들어진 뒤 달라졌습니다.")
         if header["format"] != FORMAT or header["version"] != 1:
             raise ValueError("묶음의 형식을 확인하세요.")
-        spec, _ = combokey._open_settings(header, profile)
+        digest = header["table_sha256"]
+        if not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError("묶음의 분포표 확인값 형식이 잘못되었습니다.")
+        table = self.root / f"table-{digest}.json"
+        if profile is None and table.is_file():
+            spec, actual = lite.snapshot(table.read_bytes())
+            if not hmac.compare_digest(actual, digest):
+                raise ValueError("금고의 분포표가 달라졌습니다.")
+        else:
+            spec, _ = combokey._open_settings(header, profile)
         self.bundle, self.columns, self.identity = path, header["columns"], header["indexed"]
-        self._spec = spec
-        self._profile = Profile(spec) if header["model"] == "profile" else None
-        self._layout = combokey.RowLayout(spec, self.columns, self._profile is not None)
+        self._account_groups = tuple(lite.account_groups(spec).values()) if "account" in self.identity else ()
+        self._layout = combokey.RowLayout(spec, self.columns, header["model"] == "profile")
         self._payload, self._total, self._real_count = payload, header["rows"], record[1]
         self._salt = bytes.fromhex(salt)
         self._real = _positions(self._keys["mark"], self._salt, self._total, self._real_count)
@@ -454,6 +479,12 @@ class Vault:
             self._event(db, self.clock(), "calm", "reset", scope)
         self._sync_log()
 
+    def status(self, caller=None):
+        """관리자가 전체 또는 지정 호출자의 속임 모드를 확인한다."""
+        with self._transaction() as db:
+            return db.execute("SELECT 1 FROM modes WHERE caller IN ('', ?) LIMIT 1",
+                              (self._caller(caller),)).fetchone() is not None
+
     def _counts(self, db, caller, now):
         last_reset = db.execute("SELECT coalesce(max(seq), 0) FROM audit WHERE caller = ? AND kind = 'calm'",
                                 (caller,)).fetchone()[0]
@@ -474,7 +505,7 @@ class Vault:
             row[column] = f"{text[:3]}-{text[3:7]}-{text[7:]}"
             return True
         if column == "account" and re.fullmatch(r"[0-9]+", text) and not keymix.RRN.search(text):
-            groups = [tuple(widths) for widths in account_groups(self._spec).values() if sum(widths) == len(text)]
+            groups = [widths for widths in self._account_groups if sum(widths) == len(text)]
             if groups:
                 widths = tuple(map(len, value.split("-")))
                 widths = widths if widths in groups and re.fullmatch(r"[0-9-]+", value) else groups[0]
@@ -489,15 +520,68 @@ class Vault:
     def _synthetic(self, caller, kind, column, value, number):
         request = _json([caller, kind, column, value, number])
         seed = _mac(self._keys["honey"], self._salt, request)
-        for attempt in range(64):
-            draw = _mac(seed, attempt.to_bytes(1))
-            row, = _generated(self._spec, self._profile, self.columns, 1, int.from_bytes(draw))
+        for row in islice(lite.rows(self._layout, seed), 64):
             echoed = self._echo(column, value, row)
             candidates = [name for name in self.identity if not (echoed and name == column)]
             if all(self._find(name, row[name]) is None for name in candidates):
                 canary = candidates[int.from_bytes(seed[1:3]) % len(candidates)] if candidates else None
                 return row, canary if seed[0] < 64 else None
         raise ValueError("묶음과 겹치지 않는 합성 식별값을 만들 수 없습니다.")
+
+    def _decoy_rows(self, seed, count):
+        if self.bundle is None:
+            spec, _ = combokey._settings(None)
+            layout = combokey.RowLayout(spec, lite.CUSTOMER_COLUMNS, False)
+            identity = CONTACTS
+        else:
+            layout, identity = self._layout, self.identity
+        records = []
+        for row in islice(lite.rows(layout, seed), count * 64):
+            if self.bundle is None or all(self._find(name, row[name]) is None for name in identity):
+                records.append(row)
+                if len(records) == count:
+                    return records, identity
+        raise ValueError("묶음과 겹치지 않는 합성 식별값을 만들 수 없습니다.")
+
+    def _register_decoys(self, db, records, identity, scope):
+        now = self.clock()
+        db.executemany("INSERT OR IGNORE INTO canaries VALUES (?, ?, ?)", (
+            (honeycheck.identifier_digest(self._keys["checker"], name, row[name]), scope, now)
+            for row in records[::4] for name in identity
+        ))
+
+    def decoy_records(self, seed, count, *, scope=None):
+        """묶음의 연락처와 겹치지 않는 합성 행을 만들고 미끼를 등록한다."""
+        if type(count) is not int or count < 1:
+            raise ValueError("합성 행 수는 양의 정수여야 합니다.")
+        salt = self._salt if self.bundle is not None else b""
+        draw = _mac(self._keys["honey"], b"gate-records", salt, seed)
+        records, identity = self._decoy_rows(draw, count)
+        label = _mac(self._keys["checker"], b"gate", scope if scope is not None else seed).hex()
+        with self._transaction() as db:
+            self._register_decoys(db, records, identity, label)
+        return records
+
+    def plant_decoy(self, out, count):
+        """원본을 읽지 않고 새 평문 미끼 파일을 만든다."""
+        if type(count) is not int or count < 1:
+            raise ValueError("합성 행 수는 양의 정수여야 합니다.")
+        out = self._output_path(out)
+        seed = secrets.token_bytes(32)
+        records, identity = self._decoy_rows(seed, count)
+        published = False
+        with _staged(out) as temporary:
+            _write_rows(temporary, records[0], records)
+            try:
+                with self._transaction() as db:
+                    scope = _mac(self._keys["checker"], b"plant", seed).hex()
+                    self._register_decoys(db, records, identity, scope)
+                    os.link(temporary, out)
+                    published = True
+            except BaseException:
+                if published:
+                    out.unlink()
+                raise
 
     def _request(self, kind, caller, *, column=None, value=None, number=None):
         self._require_bundle()
@@ -600,22 +684,26 @@ class Vault:
             raise ValueError("내보내기에 필요한 조각을 확인하세요.")
         if failure:
             seed = _mac(self._keys["honey"], b"export", self._salt)
-            rows = _generated(self._spec, self._profile, self.columns, self._real_count, int.from_bytes(seed))
+            rows, _ = self._decoy_rows(seed, self._real_count)
         else:
             rows = [self._row(number) for number in sorted(self._real)]
         with _staged(out) as temporary:
-            with temporary.open("w", encoding="utf-8", newline="") as stream:
-                writer = combokey._csv_writer(stream)
-                writer.writerow(self.columns)
-                writer.writerows([row[name] for name in self.columns] for row in rows)
-                stream.flush()
-                os.fsync(stream.fileno())
+            _write_rows(temporary, self.columns, rows)
             with self._transaction() as db:
                 self._event(db, self.clock(), "export-all", "synthetic" if failure else "real",
                             reason="shares" if failure else None)
             self._sync_log()
             os.link(temporary, out)
         return _words(self.columns, rows)
+
+
+def _write_rows(path, columns, rows):
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = combokey._csv_writer(stream)
+        writer.writerow(columns)
+        writer.writerows([row[name] for name in columns] for row in rows)
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
 def rotate(root, share_dir, source, out, *, shares=3, need=2, **options):
@@ -626,6 +714,34 @@ def rotate(root, share_dir, source, out, *, shares=3, need=2, **options):
         raise ValueError("다시 묶을 원본 CSV를 지정하세요.")
     initialize(root, share_dir, shares=shares, need=need)
     return Vault(root).seal(source, out, **options)
+
+
+def quickstart(source, destination, *, drop_columns=()):
+    """새 폴더에 시험용 금고, 묶음, 조각, 창구 토큰과 미끼 파일을 준비한다."""
+    from .vault_service import add_caller
+
+    destination = Path(destination)
+    if destination.exists():
+        raise FileExistsError("새 폴더를 지정하세요.")
+    with TemporaryDirectory(prefix=".vault-", dir=destination.parent) as directory:
+        stage = Path(directory)
+        root, shares, bundle = stage / "vault", stage / "shares", stage / "records.vault"
+        initialize(root, shares)
+        real, _, _ = Vault(root).seal(source, bundle, drop_columns=drop_columns)
+        instance = Vault(root, bundle)
+        _private(stage / "caller.token", add_caller(instance, "operator").encode("ascii") + b"\n")
+        instance.plant_decoy(stage / "customers_backup.csv", real)
+        destination.mkdir(mode=0o700)
+        moved = []
+        try:
+            for path in stage.iterdir():
+                path.rename(destination / path.name)
+                moved.append(path)
+        except BaseException:
+            for path in reversed(moved):
+                (destination / path.name).rename(path)
+            destination.rmdir()
+            raise
 
 
 def _public_auc(vault):
@@ -670,7 +786,7 @@ def selftest(rows=5_000):
     """합성 자료만 써서 방어 범위와 실제 동작을 집계한다."""
     import polars as pl
 
-    from .generator import SCHEMA
+    from .generator import SCHEMA, sample_chunk
 
     if rows < 8:
         raise ValueError("시험에는 합성 원본이 8행 이상 필요합니다.")
@@ -778,6 +894,15 @@ def main(argv=None):
     provision(rotating)
     sealing(rotating)
     rotating.add_argument("--new-vault", type=Path, required=True)
+    planting = commands.add_parser("plant-decoy")
+    planting.add_argument("--out", type=Path, required=True)
+    planting.add_argument("--rows", type=int, required=True)
+    planting.add_argument("--bundle", type=Path)
+    planting.add_argument("--profile", type=Path)
+    starting = commands.add_parser("quickstart")
+    starting.add_argument("--in", dest="source", type=Path, required=True)
+    starting.add_argument("--dir", type=Path, required=True)
+    starting.add_argument("--drop-columns", nargs="+", default=())
 
     lookup = commands.add_parser("lookup")
     lookup.add_argument("--column", required=True)
@@ -798,7 +923,7 @@ def main(argv=None):
         command.add_argument("--miss-threshold", type=int, default=20)
         command.add_argument("--miss-window", type=float, default=600)
 
-    for name in ("honey", "calm"):
+    for name in ("honey", "calm", "status"):
         commands.add_parser(name).add_argument("--caller")
     token = commands.add_parser("check-token")
     token.add_argument("--column", required=True)
@@ -819,6 +944,12 @@ def main(argv=None):
         if command == "init":
             initialize(args.vault, args.share_dir, shares=args.shares, need=args.need)
             print("금고와 조각을 만들었습니다.")
+            return 0
+        if command == "quickstart":
+            quickstart(args.source, args.dir, drop_columns=args.drop_columns)
+            print("shares의 조각을 승인 담당자에게 하나씩 나누세요.")
+            print("caller.token을 업무 서버의 비밀 저장소로 옮기세요.")
+            print("vault와 records.vault를 분리하고 customers_backup.csv는 자체 자료 서버에 두세요.")
             return 0
         if command in ("seal", "rotate"):
             options = dict(fake_ratio=args.fake_ratio, profile=args.profile, drop_columns=args.drop_columns,
@@ -849,6 +980,10 @@ def main(argv=None):
             vault.set_honey(args.caller)
         elif command == "calm":
             vault.calm(args.caller)
+        elif command == "status":
+            print("속임 모드" if vault.status(args.caller) else "정상 모드")
+        elif command == "plant-decoy":
+            vault.plant_decoy(args.out, args.rows)
         elif command == "check-token":
             print(json.dumps(vault.check_token(args.column, value)))
         elif command == "trace":

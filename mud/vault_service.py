@@ -10,12 +10,11 @@ from pathlib import Path
 import secrets
 import sqlite3
 from threading import Lock
+from time import perf_counter, sleep
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.concurrency import run_in_threadpool
-import uvicorn
-
+from .gate import DecoyRateLimit, Gate
+from .honeytoken import MissingHmacKey
 from .storage import DATA
 from .vault import DATABASE, Vault
 
@@ -45,6 +44,8 @@ def add_caller(vault, name):
 
 
 async def _read_body(request, **fields):
+    from fastapi import HTTPException
+
     if request.scope["query_string"]:
         raise HTTPException(400)
 
@@ -75,7 +76,16 @@ async def _read_body(request, **fields):
     return data
 
 
-def create_app(vault):
+def create_app(vault, *, decoy_after_fails=0):
+    from fastapi import Depends, FastAPI, HTTPException, Request, Response
+    from fastapi.concurrency import run_in_threadpool
+
+    if type(decoy_after_fails) is not int or decoy_after_fails < 0:
+        raise ValueError("토큰 실패 문턱은 0 이상의 정수여야 합니다.")
+    gate = None
+    if decoy_after_fails:
+        gate = Gate(vault.root / "service-gate", source_max_fails=decoy_after_fails,
+                    normal_per_minute=vault.per_minute, vault=vault, clock=vault.clock)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
     lock = Lock()
     database = vault.root / DATABASE
@@ -105,11 +115,27 @@ def create_app(vault):
                 for name, stored in db.execute("SELECT name, token_hash FROM service_callers"):
                     if hmac.compare_digest(digest, stored):
                         caller = name
+            if gate is not None and request.client is not None:
+                result = gate.attempt(ok=caller is not None, source=request.client.host)
+                if result.action == "decoy":
+                    return None, result.decoy_seed
         if caller is None:
             raise HTTPException(401, headers={"WWW-Authenticate": "Bearer"})
-        return caller
+        return caller, None
 
-    def one_record(operation, caller, *args):
+    def one_record(operation, auth, *args):
+        caller, seed = auth
+        if seed is not None:
+            start = perf_counter()
+            context = json.dumps([operation.__name__, *args], ensure_ascii=True).encode("ascii")
+            try:
+                record, = gate.decoy_records(seed, 1, context=context)
+            except DecoyRateLimit:
+                raise HTTPException(429) from None
+            remaining = vault.response_floor - (perf_counter() - start)
+            if remaining > 0:
+                sleep(remaining)
+            return {"found": True, "record": record}
         with lock:
             record = operation(*args, caller=caller)
         if record is None:
@@ -117,14 +143,14 @@ def create_app(vault):
         return {"found": True, "record": record}
 
     @app.post("/v1/lookup")
-    async def lookup(request: Request, caller: Annotated[str, Depends(authenticate)]):
+    async def lookup(request: Request, auth: Annotated[tuple, Depends(authenticate)]):
         body = await _read_body(request, column=str, value=str)
-        return await run_in_threadpool(one_record, vault.lookup, caller, body["column"], body["value"])
+        return await run_in_threadpool(one_record, vault.lookup, auth, body["column"], body["value"])
 
     @app.post("/v1/open-row")
-    async def open_row(request: Request, caller: Annotated[str, Depends(authenticate)]):
+    async def open_row(request: Request, auth: Annotated[tuple, Depends(authenticate)]):
         body = await _read_body(request, row=int)
-        return await run_in_threadpool(one_record, vault.open_row, caller, body["row"])
+        return await run_in_threadpool(one_record, vault.open_row, auth, body["row"])
 
     @app.get("/healthz")
     async def healthz():
@@ -148,6 +174,8 @@ def main(argv=None):
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8090)
     parser.add_argument("--allow-remote", action="store_true", help="내 컴퓨터 밖의 접속을 허용합니다.")
+    parser.add_argument("--decoy-after-fails", type=int, default=0, metavar="N",
+                        help="한 출처에서 토큰이 N번 틀렸을 때 가짜 행을 줍니다.")
     commands = parser.add_subparsers(dest="command")
     add = commands.add_parser("add-caller", help="호출자를 등록하고 토큰을 한 번 표시합니다.")
     add.add_argument("--vault-dir", type=Path, default=argparse.SUPPRESS,
@@ -175,10 +203,20 @@ def main(argv=None):
     if not args.allow_remote and not _loopback(host):
         parser.error("내 컴퓨터 밖의 주소에 묶으려면 --allow-remote를 함께 지정하세요.")
     try:
-        app = create_app(Vault(args.vault_dir, args.store, profile=args.profile))
+        app = create_app(Vault(args.vault_dir, args.store, profile=args.profile),
+                         decoy_after_fails=args.decoy_after_fails)
+    except ImportError:
+        parser.exit(1, "창구를 실행하려면 fastapi를 설치하세요.\n")
+    except MissingHmacKey as error:
+        parser.exit(1, f"{error}\n")
     except (OSError, ValueError, KeyError, sqlite3.Error):
-        parser.exit(1, "금고 또는 묶음 파일을 열 수 없습니다.\n")
-    uvicorn.run(app, host=host, port=args.port, workers=1, ws="none", access_log=False)
+        parser.exit(1, "금고, 묶음 파일 또는 토큰 실패 문턱을 확인하세요.\n")
+    try:
+        import uvicorn
+    except ImportError:
+        parser.exit(1, "창구를 실행하려면 uvicorn을 설치하세요.\n")
+    options = {"proxy_headers": False} if args.decoy_after_fails else {}
+    uvicorn.run(app, host=host, port=args.port, workers=1, ws="none", access_log=False, **options)
     return 0
 
 

@@ -22,7 +22,8 @@ COLUMNS = ["name", "birth_date", "age", "gender", "rrn_masked", "phone", "accoun
 def format_errors(rows, instance):
     types = {name: SCHEMA[name] for name in instance.columns if name != "birth_date"}
     frame = pl.DataFrame(rows).cast(types).with_columns(pl.col("birth_date").str.to_date())
-    return combokey._format_errors(frame, instance._spec)
+    spec, _ = combokey._settings(None)
+    return combokey._format_errors(frame, spec)
 
 
 @pytest.fixture
@@ -263,3 +264,60 @@ def test_small_selftest():
     assert result["limited_access"]["allowed_in_minute"] == 60
     assert result["limited_access"]["next_limited"]
     assert result["online_keys"]["real_rows_match"]
+
+
+def test_plant_decoy_uses_no_originals_and_keeps_canaries(sealed, workdir, monkeypatch):
+    source, bundle, root, _, _ = sealed
+    content = source.read_bytes()
+    _, originals = vault._read_csv(source)
+    instance = vault.Vault(root, bundle, response_floor=0)
+
+    def fail(*args):
+        pytest.fail("미끼를 심을 때 묶음의 행을 열었습니다.")
+
+    monkeypatch.setattr(instance, "_row", fail)
+    output = workdir / "customers_backup.csv"
+    instance.plant_decoy(output, 16)
+    columns, records = vault._read_csv(output)
+    assert source.read_bytes() == content
+    assert columns == COLUMNS and len(records) == 16
+    for name in vault.CONTACTS:
+        assert {row[name] for row in originals}.isdisjoint(row[name] for row in records)
+        assert instance.check_token(name, records[0][name])
+    assert not format_errors(records, instance)
+    with pytest.raises(FileExistsError):
+        instance.plant_decoy(output, 16)
+
+
+def test_quickstart_then_check_caller_status(sealed, workdir, capsys):
+    from mud.vault_service import DATABASE, Vault
+
+    source, _, _, _, _ = sealed
+    destination = workdir / "starter"
+    assert vault.main(["quickstart", "--in", str(source), "--dir", str(destination)]) == 0
+    output = capsys.readouterr().out
+    assert len(output.splitlines()) == 3
+    assert (destination / "caller.token").read_text(encoding="ascii").strip() not in output
+    root, bundle = destination / "vault", destination / "records.vault"
+    instance = Vault(root, bundle)
+    assert (root / DATABASE).is_file()
+    assert len(list((destination / "shares").iterdir())) == 3
+    _, rows = vault._read_csv(destination / "customers_backup.csv")
+    assert instance.check_token("phone", rows[0]["phone"])
+    status = ["--vault", str(root), "status", "--caller", "operator"]
+    assert vault.main(status) == 0
+    assert capsys.readouterr().out.strip() == "정상 모드"
+    instance.set_honey("operator")
+    assert vault.main(status) == 0
+    assert capsys.readouterr().out.strip() == "속임 모드"
+
+
+def test_table_snapshot_verifies_digest_and_old_bundle_works(sealed):
+    _, bundle, root, _, _ = sealed
+    table, = root.glob("table-*.json")
+    table.write_bytes(table.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="분포표"):
+        vault.Vault(root, bundle)
+    table.unlink()
+    instance = vault.Vault(root, bundle, response_floor=0)
+    assert instance.open_row(min(instance._real))
