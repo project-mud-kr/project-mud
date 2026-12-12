@@ -13,5 +13,5 @@ COPY mud/static/ ./mud/static/
 COPY configs/official_services.json ./configs/
 USER mud
 EXPOSE 8087
-# 컨테이너는 앞단 프록시(Caddy 등) 뒤에서만 띄운다. 프록시가 알려 주는 방문자 주소를 믿어야 방문자별 요청 제한이 따로 세어진다.
-CMD ["python", "-m", "uvicorn", "mud.web:app", "--host", "0.0.0.0", "--port", "8087", "--no-access-log", "--no-server-header", "--limit-concurrency", "100", "--forwarded-allow-ips", "*"]
+# 프록시가 알려 주는 방문자 주소는 기본으로 믿지 않는다. 믿게 하려면 FORWARDED_ALLOW_IPS를 준다(docker-compose.yml 참고).
+CMD ["python", "-m", "uvicorn", "mud.web:app", "--host", "0.0.0.0", "--port", "8087", "--no-access-log", "--no-server-header", "--limit-concurrency", "100"]

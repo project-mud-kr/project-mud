@@ -3,6 +3,10 @@ services:
     build: .
     ports:
       - "127.0.0.1:8087:8087"
+    environment:
+      # 이 PC의 프록시(Caddy 등)만 접속할 수 있게 포트를 127.0.0.1에 묶었으므로 프록시가 알려 주는 방문자 주소를 믿는다.
+      # 포트를 바깥에 직접 열 때는 이 줄을 지운다. 그대로 두면 방문자가 주소를 속일 수 있다.
+      FORWARDED_ALLOW_IPS: "*"
     volumes:
       - ./results:/app/results:ro
     mem_limit: "${MUD_WEB_MEM_LIMIT:-256m}"
