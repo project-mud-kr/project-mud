@@ -177,4 +177,4 @@ def test_network_deadline_interrupts_a_socket_read():
         assert stream.readline() == b"ok\n"
         with pytest.raises(TimeoutError):
             stream.read(1)
-        assert 0 < reader.gettimeout() <= 0.2
+        assert 0 < reader.gettimeout() <= 0.2 + 1e-6  # 시계 값 반올림으로 10억분의 1초쯤 넘을 수 있다
