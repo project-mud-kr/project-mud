@@ -1,0 +1,92 @@
+:root {
+  color-scheme: light dark;
+  --page: #f5f5ef;
+  --panel: #fffefa;
+  --text: #182423;
+  --muted: #52645f;
+  --line: #d5ddd6;
+  --accent: #116851;
+  --tint: #e3f1e7;
+  --band: #c0e4d4;
+  --low: #82704a;
+  --high: #16765c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #111b1a;
+    --panel: #192725;
+    --text: #edf3ea;
+    --muted: #b4c5bc;
+    --line: #42534e;
+    --accent: #8cdec0;
+    --tint: #233d35;
+    --band: #315747;
+    --low: #d1b37c;
+    --high: #82d1b3;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.6 system-ui, "Malgun Gothic", sans-serif;
+}
+
+a { color: var(--accent); }
+a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.shell { width: min(1160px, calc(100% - 2rem)); margin-inline: auto; }
+.site-header { background: var(--panel); border-bottom: 1px solid var(--line); }
+.header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding-block: .9rem; }
+.brand { color: var(--text); font-size: 1.1rem; font-weight: 750; text-decoration: none; }
+nav { display: flex; flex-wrap: wrap; gap: .2rem; }
+nav a { color: var(--muted); border-radius: .35rem; font-size: .9rem; padding: .35rem .65rem; text-decoration: none; }
+nav a[aria-current] { color: var(--accent); background: var(--tint); font-weight: 700; }
+main { padding-block: clamp(1.7rem, 5vw, 4rem) 4rem; }
+.intro { border-bottom: 1px solid var(--line); padding-bottom: 1.4rem; margin-bottom: 1.8rem; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(1.75rem, 4.25vw, 3.1rem); line-height: 1.22; letter-spacing: -.045em; }
+h2 { font-size: 1.3rem; margin-bottom: .65rem; }
+h2 small { font-size: .85rem; color: var(--muted); font-weight: 500; margin-left: .35em; }
+h3 { font-size: 1.08rem; margin-bottom: .25rem; }
+p { color: var(--muted); }
+.intro p { margin-top: .65rem; }
+section + section { margin-top: 1.65rem; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.simulation-grid { grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); }
+.panel { min-width: 0; padding: clamp(.85rem, 2.5vw, 1.45rem); background: var(--panel); border: 1px solid var(--line); border-radius: .65rem; }
+.panel > p { font-size: .9rem; }
+.empty { color: var(--muted); padding-block: .65rem; }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; list-style: none; padding: 0; margin: .85rem 0 0; }
+.legend li { display: flex; align-items: center; gap: .35rem; font-size: .83rem; }
+.swatch { width: .85rem; height: .5rem; border-radius: .1rem; background: var(--accent); }
+.swatch.band, .profit-band { background: var(--band); fill: var(--band); }
+.swatch.low, .bar-low { background: var(--low); fill: var(--low); }
+.swatch.high, .bar-high { background: var(--high); fill: var(--high); }
+.plot { display: block; width: 100%; height: auto; margin-top: .35rem; }
+.plot text { font-size: 15px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.grid-line { stroke: var(--line); }
+.zero-line { stroke: var(--muted); stroke-dasharray: 4 3; }
+.profit-mean { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.plot-note { padding-top: .3rem; }
+.plot-note strong { color: var(--text); margin-left: .35rem; }
+.table-scroll { overflow-x: auto; margin-top: .6rem; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
+th, td { padding: .42rem .55rem; border-bottom: 1px solid var(--line); text-align: left; }
+thead th { color: var(--muted); font-weight: 650; }
+tbody tr:last-child > * { border-bottom: 0; }
+summary { color: var(--accent); cursor: pointer; font-size: .9rem; }
+.metrics { margin: .55rem 0 0; font-size: .9rem; }
+.metrics div { display: flex; justify-content: space-between; gap: .6rem; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+.metrics div:last-child { border-bottom: 0; }
+dt { color: var(--muted); }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.failures { margin-bottom: 0; overflow-wrap: anywhere; }
+.services { list-style: none; padding: 0; }
+.services p + p { margin-top: .3rem; }
+
+@media (max-width: 720px) {
+  .grid, .simulation-grid { grid-template-columns: minmax(0, 1fr); }
+}

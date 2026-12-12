@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>시험 RSS</title>
+    <item>
+      <title>정기 점검 공지</title>
+      <link>https://example.org/notices/shared</link>
+      <pubDate>Sat, 12 Dec 2026 09:00:00 +0900</pubDate>
+      <description>RSS 본문은 저장하지 않습니다.</description>
+    </item>
+  </channel>
+</rss>

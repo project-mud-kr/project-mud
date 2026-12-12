@@ -1,0 +1,26 @@
+# 운영 계정의 crontab 예시. 각 경로를 운영 환경에 맞게 바꾼다.
+SHELL=/bin/bash
+MUD_ROOT=/opt/mud
+MUD_PYTHON=/opt/mud/.venv/bin/python
+MUD_DB=/opt/mud/data/notices.sqlite3
+MUD_BACKUP_DIR=/var/backups/mud/notices
+MUD_LOG_DIR=/var/log/mud/archive
+MUD_LOG_KEEP_DAYS=30
+MUD_AGGREGATE_CMD=/opt/mud-jobs/aggregate
+MUD_WEEKLY_REPORT_CMD=/opt/mud-jobs/weekly-report
+# MAILTO는 운영 계정에서 지정한다.
+# 웹훅 주소는 운영 환경에서 비공개로 주입한다.
+
+# 상태는 5분마다, 공지는 6시간마다 확인한다.
+*/5 * * * * cd "$MUD_ROOT" && "$MUD_PYTHON" -m mud.health
+10 */6 * * * cd "$MUD_ROOT" && "$MUD_PYTHON" -m mud.collector collect --db "$MUD_DB"
+
+# 매시간 집계해 대시보드가 읽을 JSON을 갱신한다.
+20 * * * * cd "$MUD_ROOT" && "$MUD_AGGREGATE_CMD"
+# 집에서 클라우드로 보낼 때는 전송 대상을 설정하고 이 줄을 추가한다.
+# 30 * * * * cd "$MUD_ROOT" && bash scripts/push_results.sh
+
+# 매일 SQLite 백업을 만들고 일요일마다 로그를 정리하고 보고한다.
+40 2 * * * cd "$MUD_ROOT" && bash scripts/backup.sh
+10 3 * * 0 cd "$MUD_ROOT" && bash scripts/prune_logs.sh
+0 9 * * 0 cd "$MUD_ROOT" && "$MUD_WEEKLY_REPORT_CMD"

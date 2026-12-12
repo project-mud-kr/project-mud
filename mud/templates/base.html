@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Project MUD</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-row">
+      <a class="brand" href="/">Project MUD</a>
+      <nav aria-label="주 메뉴">
+        <a href="/" {% if request.url.path == '/' %}aria-current="page"{% endif %}>대시보드</a>
+        <a href="/privacy" {% if request.url.path == '/privacy' %}aria-current="page"{% endif %}>개인정보 보호</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

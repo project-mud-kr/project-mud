@@ -1,0 +1,539 @@
+{
+  "passed": true,
+  "rows": 1000000,
+  "expected_rows": 1000000,
+  "method": "weighted",
+  "violations": {
+    "resident_id_pattern": 0,
+    "mobile_pattern": 0,
+    "card_pattern": 0,
+    "email": 0,
+    "phone": 0,
+    "account": 0,
+    "age_birth_date": 0,
+    "missing": 0
+  },
+  "chunks": [
+    {
+      "file": "chunk-000000.parquet",
+      "rows": 100000,
+      "violations": {}
+    },
+    {
+      "file": "chunk-000001.parquet",
+      "rows": 100000,
+      "violations": {}
+    },
+    {
+      "file": "chunk-000002.parquet",
+      "rows": 100000,
+      "violations": {}
+    },
+    {
+      "file": "chunk-000003.parquet",
+      "rows": 100000,
+      "violations": {}
+    },
+    {
+      "file": "chunk-000004.parquet",
+      "rows": 100000,
+      "violations": {}
+    },
+    {
+      "file": "chunk-000005.parquet",
+      "rows": 100000,
+      "violations": {}
+    },
+    {
+      "file": "chunk-000006.parquet",
+      "rows": 100000,
+      "violations": {}
+    },
+    {
+      "file": "chunk-000007.parquet",
+      "rows": 100000,
+      "violations": {}
+    },
+    {
+      "file": "chunk-000008.parquet",
+      "rows": 100000,
+      "violations": {}
+    },
+    {
+      "file": "chunk-000009.parquet",
+      "rows": 100000,
+      "violations": {}
+    }
+  ],
+  "duplicate_rates": {
+    "person_id": {
+      "count": 0,
+      "rate": 0.0
+    },
+    "name_birth_date_sigungu": {
+      "count": 588,
+      "rate": 0.000588
+    }
+  },
+  "chi_square": {
+    "sido": {
+      "statistic": 18.218313833333333,
+      "degrees_of_freedom": 16,
+      "outside_distribution": 0,
+      "groups": [
+        {
+          "group": "서울특별시",
+          "observed": 130795,
+          "expected": 130434.78260869565
+        },
+        {
+          "group": "부산광역시",
+          "observed": 86866,
+          "expected": 86956.52173913043
+        },
+        {
+          "group": "대구광역시",
+          "observed": 43942,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "인천광역시",
+          "observed": 86891,
+          "expected": 86956.52173913043
+        },
+        {
+          "group": "광주광역시",
+          "observed": 43121,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "대전광역시",
+          "observed": 43289,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "울산광역시",
+          "observed": 43391,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "세종특별자치시",
+          "observed": 43567,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "경기도",
+          "observed": 130460,
+          "expected": 130434.78260869565
+        },
+        {
+          "group": "강원특별자치도",
+          "observed": 43426,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "충청북도",
+          "observed": 43292,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "충청남도",
+          "observed": 43086,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "전북특별자치도",
+          "observed": 43498,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "전라남도",
+          "observed": 43700,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "경상북도",
+          "observed": 43432,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "경상남도",
+          "observed": 43801,
+          "expected": 43478.260869565216
+        },
+        {
+          "group": "제주특별자치도",
+          "observed": 43443,
+          "expected": 43478.260869565216
+        }
+      ]
+    },
+    "age": {
+      "statistic": 64.95339300000008,
+      "degrees_of_freedom": 71,
+      "outside_distribution": 0,
+      "groups": [
+        {
+          "group": 18,
+          "observed": 14865,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 19,
+          "observed": 15148,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 20,
+          "observed": 14912,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 21,
+          "observed": 15231,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 22,
+          "observed": 15299,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 23,
+          "observed": 15082,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 24,
+          "observed": 15200,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 25,
+          "observed": 14973,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 26,
+          "observed": 15158,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 27,
+          "observed": 15121,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 28,
+          "observed": 15209,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 29,
+          "observed": 15227,
+          "expected": 15151.515151515152
+        },
+        {
+          "group": 30,
+          "observed": 18360,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 31,
+          "observed": 18040,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 32,
+          "observed": 18164,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 33,
+          "observed": 18056,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 34,
+          "observed": 18436,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 35,
+          "observed": 18110,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 36,
+          "observed": 18159,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 37,
+          "observed": 18207,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 38,
+          "observed": 18245,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 39,
+          "observed": 18046,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 40,
+          "observed": 18111,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 41,
+          "observed": 18062,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 42,
+          "observed": 18389,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 43,
+          "observed": 18273,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 44,
+          "observed": 18227,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 45,
+          "observed": 18159,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 46,
+          "observed": 18258,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 47,
+          "observed": 18097,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 48,
+          "observed": 18323,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 49,
+          "observed": 18231,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 50,
+          "observed": 18366,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 51,
+          "observed": 18163,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 52,
+          "observed": 18314,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 53,
+          "observed": 18078,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 54,
+          "observed": 18025,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 55,
+          "observed": 18067,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 56,
+          "observed": 18401,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 57,
+          "observed": 18187,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 58,
+          "observed": 18034,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 59,
+          "observed": 18198,
+          "expected": 18181.81818181818
+        },
+        {
+          "group": 60,
+          "observed": 12140,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 61,
+          "observed": 12225,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 62,
+          "observed": 12279,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 63,
+          "observed": 12015,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 64,
+          "observed": 11983,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 65,
+          "observed": 12253,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 66,
+          "observed": 12151,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 67,
+          "observed": 12121,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 68,
+          "observed": 12272,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 69,
+          "observed": 11952,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 70,
+          "observed": 12082,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 71,
+          "observed": 12084,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 72,
+          "observed": 12141,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 73,
+          "observed": 11968,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 74,
+          "observed": 12070,
+          "expected": 12121.212121212122
+        },
+        {
+          "group": 75,
+          "observed": 6076,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 76,
+          "observed": 6170,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 77,
+          "observed": 6047,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 78,
+          "observed": 6018,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 79,
+          "observed": 6151,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 80,
+          "observed": 6104,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 81,
+          "observed": 6069,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 82,
+          "observed": 6016,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 83,
+          "observed": 6103,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 84,
+          "observed": 5989,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 85,
+          "observed": 6139,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 86,
+          "observed": 5941,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 87,
+          "observed": 6198,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 88,
+          "observed": 5994,
+          "expected": 6060.606060606061
+        },
+        {
+          "group": 89,
+          "observed": 6038,
+          "expected": 6060.606060606061
+        }
+      ]
+    }
+  }
+}

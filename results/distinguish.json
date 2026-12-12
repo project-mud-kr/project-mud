@@ -1,0 +1,54 @@
+{
+  "note": "모든 집단은 합성 데이터입니다. 이 점수는 생성기 간 구별만 측정합니다.",
+  "seed": 141,
+  "threshold": 0.5,
+  "features": [
+    "age",
+    "household_size",
+    "order_count",
+    "sido",
+    "sigungu",
+    "job_group",
+    "last_order_category"
+  ],
+  "train_rows_per_class": 8000,
+  "test_rows_per_class": 4000,
+  "scores": {
+    "a_to_a": {
+      "logistic": {
+        "auc": 0.5063600625,
+        "TPR": 0.485,
+        "FPR": 0.46675
+      },
+      "hist_gradient_boosting": {
+        "auc": 0.50072940625,
+        "TPR": 0.375,
+        "FPR": 0.3665
+      }
+    },
+    "b_to_b": {
+      "logistic": {
+        "auc": 0.7632948749999999,
+        "TPR": 0.7005,
+        "FPR": 0.309
+      },
+      "hist_gradient_boosting": {
+        "auc": 0.7686299062499999,
+        "TPR": 0.697,
+        "FPR": 0.29875
+      }
+    },
+    "a_to_b": {
+      "logistic": {
+        "auc": 0.5461853125,
+        "TPR": 0.54075,
+        "FPR": 0.47775
+      },
+      "hist_gradient_boosting": {
+        "auc": 0.5364838125,
+        "TPR": 0.458,
+        "FPR": 0.3575
+      }
+    }
+  }
+}

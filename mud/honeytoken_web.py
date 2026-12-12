@@ -1,0 +1,81 @@
+"""동의한 실험 환경의 허니토큰 감지 경로를 제공한다."""
+
+import asyncio
+from collections import Counter, deque
+from datetime import UTC, datetime
+import hmac
+import logging
+import sqlite3
+from threading import Lock
+from time import monotonic
+
+from fastapi import APIRouter, Request, Response
+
+from .honeytoken import HoneytokenStore, MissingHmacKey, get_hmac_key
+
+
+_LOGGER = logging.getLogger(__name__)
+_MAX_TOKEN_LENGTH = 128
+_RESPONSE_DELAY_SECONDS = 0.05
+
+
+class _RateLimiter:
+    def __init__(self, limit: int):
+        self.limit = limit
+        self.requests = deque()
+        self.counts = Counter()
+        self.lock = Lock()
+
+    def allow(self, client: str) -> bool:
+        with self.lock:
+            now = monotonic()
+            while self.requests and self.requests[0][0] <= now - 60:
+                _, expired = self.requests.popleft()
+                self.counts[expired] -= 1
+                if self.counts[expired] == 0:
+                    del self.counts[expired]
+
+            if self.counts[client] >= self.limit:
+                return False
+            self.counts[client] += 1
+            self.requests.append((now, client))
+            return True
+
+
+def _client_id(request: Request) -> str:
+    address = request.client.host if request.client else ""
+    date = datetime.now(UTC).date().isoformat()
+    message = f"허니토큰 IP\0{address}\0{date}".encode("utf-8")
+    return hmac.digest(get_hmac_key(), message, "sha256").hex()[:8]
+
+
+def create_router(store: HoneytokenStore, *, requests_per_minute: int = 30) -> APIRouter:
+    router = APIRouter()
+    limiter = _RateLimiter(requests_per_minute)
+
+    @router.get("/t/{token}", status_code=204, include_in_schema=False)
+    async def detect(token: str, request: Request) -> Response:
+        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
+        if len(token) > _MAX_TOKEN_LENGTH:
+            return response
+
+        delay = None
+        try:
+            if not limiter.allow(_client_id(request)):
+                return response
+            # 저장소 작업과 대기를 함께 시작해 토큰 상태에 따른 응답 시간 차이를 줄인다.
+            delay = asyncio.create_task(asyncio.sleep(_RESPONSE_DELAY_SECONDS))
+            await asyncio.to_thread(store.record, token)
+        except MissingHmacKey:
+            _LOGGER.error("MUD_HMAC_KEY가 없어 허니토큰 감지를 기록하지 못했습니다.")
+        except (sqlite3.Error, OSError):
+            _LOGGER.error("허니토큰 저장소에 감지를 기록하지 못했습니다.")
+        finally:
+            if delay is not None:
+                await delay
+        return response
+
+    return router
+
+
+router = create_router(HoneytokenStore())

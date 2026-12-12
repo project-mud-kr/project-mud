@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}개인정보 보호 안내{% endblock %}
+{% block content %}
+<div class="intro">
+  <h1>개인정보 보호 안내</h1>
+  <p>국내 공식 개인정보 보호 서비스 안내</p>
+</div>
+{% if services %}
+<ul class="grid services">
+  {% for service in services %}
+  <li class="panel">
+    <h2><a href="{{ service.url }}">{{ service.name }}</a></h2>
+    {% if service.org %}<p>{{ service.org }}</p>{% endif %}
+    {% if service.what %}<p>{{ service.what }}</p>{% endif %}
+    {% if service.when %}<p>{{ service.when }}</p>{% endif %}
+    {% if service.phone %}<p>전화 {{ service.phone }}</p>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="panel empty">등록된 서비스가 없습니다.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,23 @@
+{
+  "dataset": "bench-56277fe6c988",
+  "rows": 1000000,
+  "chunks": 10,
+  "workers": 1,
+  "format": "parquet",
+  "compression": "zstd",
+  "validation_passed": true,
+  "generation_seconds": 2.121343799997703,
+  "validation_seconds": 0.5015273000026355,
+  "seconds": 2.6228711000003386,
+  "rows_per_second": 381261.5877310444,
+  "peak_memory_bytes": 542150656,
+  "memory_scope": "명령 프로세스의 최대 상주 메모리",
+  "disk_bytes": 20351755,
+  "disk_scope": "Parquet 청크와 새 생성 목록의 파일 크기 합계",
+  "environment": {
+    "cpu_name": "AMD Ryzen 7 5800X 8-Core Processor",
+    "logical_cpus": 16,
+    "os": "Windows 11",
+    "python": "3.12.10"
+  }
+}

@@ -1,0 +1,1229 @@
+{
+  "disclaimer": "모든 금액은 가상 단위이며 실제 시장가격과 관계가 없습니다.",
+  "unit": "가상 단위",
+  "seed": 141,
+  "samples": 10000,
+  "classifier": {
+    "source": "results",
+    "TPR": 0.54075,
+    "FPR": 0.47775,
+    "threshold": 0.5,
+    "condition": "a_to_b",
+    "model": "logistic"
+  },
+  "parameters": {
+    "N": [
+      8000,
+      10000,
+      12500
+    ],
+    "p0": [
+      0.18,
+      0.3,
+      0.48
+    ],
+    "V": [
+      4,
+      8,
+      12
+    ],
+    "Cv": [
+      0.4,
+      0.8,
+      1.2
+    ],
+    "Cf": [
+      350,
+      750,
+      1250
+    ],
+    "Cc": [
+      0.05,
+      0.15,
+      0.4
+    ],
+    "TPR": [
+      0.54075,
+      0.54075,
+      0.54075
+    ],
+    "FPR": [
+      0.47775,
+      0.47775,
+      0.47775
+    ]
+  },
+  "reference": {
+    "rate": 0.5,
+    "mean": 4111.3274428451505,
+    "interval_95": [
+      -2944.796755722794,
+      12802.584364310846
+    ],
+    "probability_positive": 0.8438,
+    "unfiltered_mean": 4103.827970851038,
+    "filtered_mean": -11.088356928687706
+  },
+  "sweep": [
+    {
+      "rate": 0.0,
+      "mean": 17142.365102064676,
+      "interval_95": [
+        4090.7508324576906,
+        34080.60639696602
+      ],
+      "probability_positive": 0.9986,
+      "unfiltered_mean": 17142.365102064676,
+      "filtered_mean": 6541.561902998288
+    },
+    {
+      "rate": 0.01,
+      "mean": 16881.594359440405,
+      "interval_95": [
+        3950.0385949813194,
+        33659.13438345029
+      ],
+      "probability_positive": 0.9983,
+      "unfiltered_mean": 16881.594359440405,
+      "filtered_mean": 6410.508897799748
+    },
+    {
+      "rate": 0.02,
+      "mean": 16620.82361681613,
+      "interval_95": [
+        3810.1237560958225,
+        33231.25457782202
+      ],
+      "probability_positive": 0.9983,
+      "unfiltered_mean": 16620.82361681613,
+      "filtered_mean": 6279.455892601209
+    },
+    {
+      "rate": 0.03,
+      "mean": 16360.052874191857,
+      "interval_95": [
+        3667.201159189316,
+        32798.236394499836
+      ],
+      "probability_positive": 0.9982,
+      "unfiltered_mean": 16360.052874191857,
+      "filtered_mean": 6148.402887402669
+    },
+    {
+      "rate": 0.04,
+      "mean": 16099.282131567585,
+      "interval_95": [
+        3513.498876337597,
+        32356.09934348529
+      ],
+      "probability_positive": 0.9981,
+      "unfiltered_mean": 16099.282131567585,
+      "filtered_mean": 6017.349882204131
+    },
+    {
+      "rate": 0.05,
+      "mean": 15838.511388943312,
+      "interval_95": [
+        3379.5774503023845,
+        31927.854824166337
+      ],
+      "probability_positive": 0.9978,
+      "unfiltered_mean": 15838.511388943312,
+      "filtered_mean": 5886.2968770055895
+    },
+    {
+      "rate": 0.06,
+      "mean": 15577.740646319038,
+      "interval_95": [
+        3255.423932524853,
+        31538.416695086908
+      ],
+      "probability_positive": 0.9976,
+      "unfiltered_mean": 15577.740646319038,
+      "filtered_mean": 5755.243871807052
+    },
+    {
+      "rate": 0.07,
+      "mean": 15316.969903694766,
+      "interval_95": [
+        3129.219511517028,
+        31083.452788937706
+      ],
+      "probability_positive": 0.9976,
+      "unfiltered_mean": 15316.969903694766,
+      "filtered_mean": 5624.190866608511
+    },
+    {
+      "rate": 0.08,
+      "mean": 15056.199161070495,
+      "interval_95": [
+        2983.260292852642,
+        30686.566841077703
+      ],
+      "probability_positive": 0.9973,
+      "unfiltered_mean": 15056.199161070495,
+      "filtered_mean": 5493.137861409971
+    },
+    {
+      "rate": 0.09,
+      "mean": 14795.42841844622,
+      "interval_95": [
+        2852.608985802102,
+        30269.898587702442
+      ],
+      "probability_positive": 0.9971,
+      "unfiltered_mean": 14795.42841844622,
+      "filtered_mean": 5362.084856211432
+    },
+    {
+      "rate": 0.1,
+      "mean": 14534.657675821949,
+      "interval_95": [
+        2721.9232231209894,
+        29864.708182245155
+      ],
+      "probability_positive": 0.9966,
+      "unfiltered_mean": 14534.657675821949,
+      "filtered_mean": 5231.031851012893
+    },
+    {
+      "rate": 0.11,
+      "mean": 14273.886933197677,
+      "interval_95": [
+        2591.095668698084,
+        29436.841205888526
+      ],
+      "probability_positive": 0.9962,
+      "unfiltered_mean": 14273.886933197677,
+      "filtered_mean": 5099.978845814353
+    },
+    {
+      "rate": 0.12,
+      "mean": 14013.116190573406,
+      "interval_95": [
+        2442.739320633822,
+        28997.254565255764
+      ],
+      "probability_positive": 0.9953,
+      "unfiltered_mean": 14013.116190573406,
+      "filtered_mean": 4968.925840615813
+    },
+    {
+      "rate": 0.13,
+      "mean": 13752.34544794913,
+      "interval_95": [
+        2305.3648978667734,
+        28557.61608562491
+      ],
+      "probability_positive": 0.9947,
+      "unfiltered_mean": 13752.34544794913,
+      "filtered_mean": 4837.872835417274
+    },
+    {
+      "rate": 0.14,
+      "mean": 13491.574705324856,
+      "interval_95": [
+        2161.3174154580215,
+        28116.702029875243
+      ],
+      "probability_positive": 0.9934,
+      "unfiltered_mean": 13491.574705324856,
+      "filtered_mean": 4706.819830218735
+    },
+    {
+      "rate": 0.15,
+      "mean": 13230.804868885274,
+      "interval_95": [
+        2029.0625929360056,
+        27678.26631130472
+      ],
+      "probability_positive": 0.9924,
+      "unfiltered_mean": 13230.803962700584,
+      "filtered_mean": 4575.766825020195
+    },
+    {
+      "rate": 0.16,
+      "mean": 12970.040899629428,
+      "interval_95": [
+        1886.3537577300522,
+        27245.216189825078
+      ],
+      "probability_positive": 0.9916,
+      "unfiltered_mean": 12970.033220076311,
+      "filtered_mean": 4444.713819821655
+    },
+    {
+      "rate": 0.17,
+      "mean": 12709.276930373579,
+      "interval_95": [
+        1748.2109673064435,
+        26818.262872149764
+      ],
+      "probability_positive": 0.991,
+      "unfiltered_mean": 12709.26247745204,
+      "filtered_mean": 4313.660814623116
+    },
+    {
+      "rate": 0.18,
+      "mean": 12448.512961117733,
+      "interval_95": [
+        1595.2631067083119,
+        26394.5709139068
+      ],
+      "probability_positive": 0.9904,
+      "unfiltered_mean": 12448.491734827769,
+      "filtered_mean": 4182.607809424578
+    },
+    {
+      "rate": 0.19,
+      "mean": 12187.748991861887,
+      "interval_95": [
+        1446.6781466975613,
+        25994.771773265038
+      ],
+      "probability_positive": 0.9899,
+      "unfiltered_mean": 12187.720992203494,
+      "filtered_mean": 4051.554804226038
+    },
+    {
+      "rate": 0.2,
+      "mean": 11926.989517971066,
+      "interval_95": [
+        1293.4262786025256,
+        25567.69887569361
+      ],
+      "probability_positive": 0.9885,
+      "unfiltered_mean": 11926.95024957922,
+      "filtered_mean": 3920.5017990274982
+    },
+    {
+      "rate": 0.21,
+      "mean": 11666.231272455963,
+      "interval_95": [
+        1146.673451105986,
+        25145.078017718588
+      ],
+      "probability_positive": 0.988,
+      "unfiltered_mean": 11666.17950695495,
+      "filtered_mean": 3789.4487938289576
+    },
+    {
+      "rate": 0.22,
+      "mean": 11405.476969319803,
+      "interval_95": [
+        1029.8119375974925,
+        24744.28602378045
+      ],
+      "probability_positive": 0.987,
+      "unfiltered_mean": 11405.408764330676,
+      "filtered_mean": 3658.3957886304192
+    },
+    {
+      "rate": 0.23,
+      "mean": 11144.729609714544,
+      "interval_95": [
+        897.7365294376378,
+        24299.26071485867
+      ],
+      "probability_positive": 0.9862,
+      "unfiltered_mean": 11144.638021706403,
+      "filtered_mean": 3527.34278343188
+    },
+    {
+      "rate": 0.24,
+      "mean": 10883.987067884013,
+      "interval_95": [
+        754.3599925706205,
+        23874.194180070997
+      ],
+      "probability_positive": 0.9843,
+      "unfiltered_mean": 10883.867279082131,
+      "filtered_mean": 3396.28977823334
+    },
+    {
+      "rate": 0.25,
+      "mean": 10623.244651744326,
+      "interval_95": [
+        616.3928628620404,
+        23432.22543298704
+      ],
+      "probability_positive": 0.9831,
+      "unfiltered_mean": 10623.096536457857,
+      "filtered_mean": 3265.2367730347996
+    },
+    {
+      "rate": 0.26,
+      "mean": 10362.505497961589,
+      "interval_95": [
+        455.59570040430015,
+        22998.496114883157
+      ],
+      "probability_positive": 0.9818,
+      "unfiltered_mean": 10362.325793833585,
+      "filtered_mean": 3134.183767836261
+    },
+    {
+      "rate": 0.27,
+      "mean": 10101.769691561536,
+      "interval_95": [
+        318.32921165372477,
+        22594.143071275666
+      ],
+      "probability_positive": 0.9798,
+      "unfiltered_mean": 10101.555051209312,
+      "filtered_mean": 3003.130762637721
+    },
+    {
+      "rate": 0.28,
+      "mean": 9841.038258304972,
+      "interval_95": [
+        174.54658570661326,
+        22152.212723852008
+      ],
+      "probability_positive": 0.9775,
+      "unfiltered_mean": 9840.784308585038,
+      "filtered_mean": 2872.0777574391814
+    },
+    {
+      "rate": 0.29,
+      "mean": 9580.324243177938,
+      "interval_95": [
+        21.479308829148433,
+        21726.53237834564
+      ],
+      "probability_positive": 0.9752,
+      "unfiltered_mean": 9580.013565960764,
+      "filtered_mean": 2741.0247522406426
+    },
+    {
+      "rate": 0.3,
+      "mean": 9319.618838267006,
+      "interval_95": [
+        -108.30233064345698,
+        21307.225701415417
+      ],
+      "probability_positive": 0.9735,
+      "unfiltered_mean": 9319.242823336492,
+      "filtered_mean": 2609.971747042103
+    },
+    {
+      "rate": 0.31,
+      "mean": 9058.939479499459,
+      "interval_95": [
+        -256.6502510776375,
+        20885.49356024378
+      ],
+      "probability_positive": 0.9711,
+      "unfiltered_mean": 9058.47208071222,
+      "filtered_mean": 2478.918741843563
+    },
+    {
+      "rate": 0.32,
+      "mean": 8798.279965679985,
+      "interval_95": [
+        -384.75957678180197,
+        20487.09431295092
+      ],
+      "probability_positive": 0.9693,
+      "unfiltered_mean": 8797.701338087947,
+      "filtered_mean": 2347.865736645023
+    },
+    {
+      "rate": 0.33,
+      "mean": 8537.62669437373,
+      "interval_95": [
+        -524.6692841224664,
+        20075.323373794956
+      ],
+      "probability_positive": 0.9666,
+      "unfiltered_mean": 8536.930595463673,
+      "filtered_mean": 2216.8127314464837
+    },
+    {
+      "rate": 0.34,
+      "mean": 8276.975712584745,
+      "interval_95": [
+        -664.9739702766193,
+        19644.227260309282
+      ],
+      "probability_positive": 0.9639,
+      "unfiltered_mean": 8276.1598528394,
+      "filtered_mean": 2085.759726247944
+    },
+    {
+      "rate": 0.35,
+      "mean": 8016.334124870968,
+      "interval_95": [
+        -800.8019976044114,
+        19215.0594593472
+      ],
+      "probability_positive": 0.9609,
+      "unfiltered_mean": 8015.38911021513,
+      "filtered_mean": 1954.7067210494056
+    },
+    {
+      "rate": 0.36,
+      "mean": 7755.7255921777905,
+      "interval_95": [
+        -955.7682096247266,
+        18797.765526062576
+      ],
+      "probability_positive": 0.9572,
+      "unfiltered_mean": 7754.618367590857,
+      "filtered_mean": 1823.6537158508659
+    },
+    {
+      "rate": 0.37,
+      "mean": 7495.151329900658,
+      "interval_95": [
+        -1099.3231119429788,
+        18358.901307055236
+      ],
+      "probability_positive": 0.954,
+      "unfiltered_mean": 7493.8476249665855,
+      "filtered_mean": 1692.6007106523261
+    },
+    {
+      "rate": 0.38,
+      "mean": 7234.603349163529,
+      "interval_95": [
+        -1237.4942039600285,
+        17946.54555873754
+      ],
+      "probability_positive": 0.9492,
+      "unfiltered_mean": 7233.076882342311,
+      "filtered_mean": 1561.5477054537866
+    },
+    {
+      "rate": 0.39,
+      "mean": 6974.071859487396,
+      "interval_95": [
+        -1388.4719840261223,
+        17516.26915326235
+      ],
+      "probability_positive": 0.9436,
+      "unfiltered_mean": 6972.306139718038,
+      "filtered_mean": 1430.494700255247
+    },
+    {
+      "rate": 0.4,
+      "mean": 6713.580472100895,
+      "interval_95": [
+        -1523.9478008856918,
+        17065.64881806076
+      ],
+      "probability_positive": 0.9367,
+      "unfiltered_mean": 6711.535397093766,
+      "filtered_mean": 1299.4416950567067
+    },
+    {
+      "rate": 0.41,
+      "mean": 6453.1255231454825,
+      "interval_95": [
+        -1662.3478859110205,
+        16632.87720834006
+      ],
+      "probability_positive": 0.9296,
+      "unfiltered_mean": 6450.764654469495,
+      "filtered_mean": 1168.3886898581688
+    },
+    {
+      "rate": 0.42,
+      "mean": 6192.716918536833,
+      "interval_95": [
+        -1799.9699814148805,
+        16209.206256056535
+      ],
+      "probability_positive": 0.9225,
+      "unfiltered_mean": 6189.993911845222,
+      "filtered_mean": 1037.335684659629
+    },
+    {
+      "rate": 0.43,
+      "mean": 5932.337797426106,
+      "interval_95": [
+        -1944.206946447262,
+        15795.771952784971
+      ],
+      "probability_positive": 0.9154,
+      "unfiltered_mean": 5929.22316922095,
+      "filtered_mean": 906.2826794610892
+    },
+    {
+      "rate": 0.44,
+      "mean": 5672.001554270745,
+      "interval_95": [
+        -2083.2623795969967,
+        15382.978063664259
+      ],
+      "probability_positive": 0.9071,
+      "unfiltered_mean": 5668.452426596677,
+      "filtered_mean": 775.2296742625493
+    },
+    {
+      "rate": 0.45,
+      "mean": 5411.711833905892,
+      "interval_95": [
+        -2215.5850750471513,
+        14942.494674448742
+      ],
+      "probability_positive": 0.8983,
+      "unfiltered_mean": 5407.681683972403,
+      "filtered_mean": 644.1766690640105
+    },
+    {
+      "rate": 0.46,
+      "mean": 5151.48150374794,
+      "interval_95": [
+        -2366.9875821327214,
+        14510.831843065122
+      ],
+      "probability_positive": 0.8881,
+      "unfiltered_mean": 5146.91094134813,
+      "filtered_mean": 513.1236638654707
+    },
+    {
+      "rate": 0.47,
+      "mean": 4891.329984785901,
+      "interval_95": [
+        -2530.8484892271485,
+        14075.111618603449
+      ],
+      "probability_positive": 0.879,
+      "unfiltered_mean": 4886.140198723857,
+      "filtered_mean": 382.07065866693125
+    },
+    {
+      "rate": 0.48,
+      "mean": 4631.236850276815,
+      "interval_95": [
+        -2661.997771971694,
+        13663.598526645725
+      ],
+      "probability_positive": 0.8701,
+      "unfiltered_mean": 4625.369456099585,
+      "filtered_mean": 251.01765346839096
+    },
+    {
+      "rate": 0.49,
+      "mean": 4371.213596549847,
+      "interval_95": [
+        -2800.5515038946564,
+        13230.7554227946
+      ],
+      "probability_positive": 0.857,
+      "unfiltered_mean": 4364.598713475312,
+      "filtered_mean": 119.96464826985216
+    },
+    {
+      "rate": 0.5,
+      "mean": 4111.3274428451505,
+      "interval_95": [
+        -2944.796755722794,
+        12802.584364310846
+      ],
+      "probability_positive": 0.8438,
+      "unfiltered_mean": 4103.827970851038,
+      "filtered_mean": -11.088356928687706
+    },
+    {
+      "rate": 0.51,
+      "mean": 3851.5563290817245,
+      "interval_95": [
+        -3108.520080704635,
+        12390.90755487136
+      ],
+      "probability_positive": 0.8307,
+      "unfiltered_mean": 3843.057228226766,
+      "filtered_mean": -142.14136212722755
+    },
+    {
+      "rate": 0.52,
+      "mean": 3591.963674536009,
+      "interval_95": [
+        -3240.1853738669174,
+        11981.246933315897
+      ],
+      "probability_positive": 0.8161,
+      "unfiltered_mean": 3582.286485602493,
+      "filtered_mean": -273.1943673257664
+    },
+    {
+      "rate": 0.53,
+      "mean": 3332.6187906572914,
+      "interval_95": [
+        -3353.788206220655,
+        11558.952832116523
+      ],
+      "probability_positive": 0.8002,
+      "unfiltered_mean": 3321.51574297822,
+      "filtered_mean": -404.2473725243066
+    },
+    {
+      "rate": 0.54,
+      "mean": 3073.4682308484803,
+      "interval_95": [
+        -3473.7442624282257,
+        11148.726860427842
+      ],
+      "probability_positive": 0.7834,
+      "unfiltered_mean": 3060.7450003539466,
+      "filtered_mean": -535.3003777228465
+    },
+    {
+      "rate": 0.55,
+      "mean": 2814.5431745694846,
+      "interval_95": [
+        -3592.054580718914,
+        10740.172395200178
+      ],
+      "probability_positive": 0.7654,
+      "unfiltered_mean": 2799.9742577296734,
+      "filtered_mean": -666.3533829213858
+    },
+    {
+      "rate": 0.56,
+      "mean": 2555.959797125896,
+      "interval_95": [
+        -3725.658149638582,
+        10337.095107585505
+      ],
+      "probability_positive": 0.7463,
+      "unfiltered_mean": 2539.2035151054,
+      "filtered_mean": -797.4063881199255
+    },
+    {
+      "rate": 0.57,
+      "mean": 2297.6803461205104,
+      "interval_95": [
+        -3850.287710309191,
+        9880.98601428283
+      ],
+      "probability_positive": 0.7248,
+      "unfiltered_mean": 2278.432772481131,
+      "filtered_mean": -928.4593933184636
+    },
+    {
+      "rate": 0.58,
+      "mean": 2039.7801557373195,
+      "interval_95": [
+        -3968.2062770293887,
+        9456.332930827075
+      ],
+      "probability_positive": 0.7048,
+      "unfiltered_mean": 2017.6620298568578,
+      "filtered_mean": -1059.5123985170035
+    },
+    {
+      "rate": 0.59,
+      "mean": 1782.2761119935722,
+      "interval_95": [
+        -4066.710912026928,
+        9039.598430007794
+      ],
+      "probability_positive": 0.6817,
+      "unfiltered_mean": 1756.8912872325845,
+      "filtered_mean": -1190.565403715543
+    },
+    {
+      "rate": 0.6,
+      "mean": 1525.2599187697876,
+      "interval_95": [
+        -4195.062083185535,
+        8661.683627598033
+      ],
+      "probability_positive": 0.6535,
+      "unfiltered_mean": 1496.1205446083113,
+      "filtered_mean": -1321.618408914083
+    },
+    {
+      "rate": 0.61,
+      "mean": 1268.6983505603198,
+      "interval_95": [
+        -4318.064053868839,
+        8263.265974105108
+      ],
+      "probability_positive": 0.6243,
+      "unfiltered_mean": 1235.3498019840385,
+      "filtered_mean": -1452.671414112622
+    },
+    {
+      "rate": 0.62,
+      "mean": 1012.808901060104,
+      "interval_95": [
+        -4425.97202829687,
+        7848.7170458730625
+      ],
+      "probability_positive": 0.5946,
+      "unfiltered_mean": 974.5790593597654,
+      "filtered_mean": -1583.724419311162
+    },
+    {
+      "rate": 0.63,
+      "mean": 757.7578305389231,
+      "interval_95": [
+        -4558.822598646915,
+        7444.727629477707
+      ],
+      "probability_positive": 0.5695,
+      "unfiltered_mean": 713.8083167354924,
+      "filtered_mean": -1714.7774245097012
+    },
+    {
+      "rate": 0.64,
+      "mean": 503.698357184053,
+      "interval_95": [
+        -4675.891504752501,
+        7014.665925584661
+      ],
+      "probability_positive": 0.5372,
+      "unfiltered_mean": 453.0375741112195,
+      "filtered_mean": -1845.830429708241
+    },
+    {
+      "rate": 0.65,
+      "mean": 250.72175991792045,
+      "interval_95": [
+        -4803.590344884316,
+        6610.344237109742
+      ],
+      "probability_positive": 0.5073,
+      "unfiltered_mean": 192.26683148694653,
+      "filtered_mean": -1976.8834349067804
+    },
+    {
+      "rate": 0.66,
+      "mean": -1.1357903972151921,
+      "interval_95": [
+        -4924.530498132167,
+        6196.242860226566
+      ],
+      "probability_positive": 0.4727,
+      "unfiltered_mean": -68.50391113732645,
+      "filtered_mean": -2107.9364401053203
+    },
+    {
+      "rate": 0.67,
+      "mean": -251.61621213238305,
+      "interval_95": [
+        -5047.566787529367,
+        5801.41513194187
+      ],
+      "probability_positive": 0.4363,
+      "unfiltered_mean": -329.27465376159944,
+      "filtered_mean": -2238.9894453038596
+    },
+    {
+      "rate": 0.68,
+      "mean": -500.51708119171263,
+      "interval_95": [
+        -5162.6987200683825,
+        5393.315707726494
+      ],
+      "probability_positive": 0.4029,
+      "unfiltered_mean": -590.0453963858723,
+      "filtered_mean": -2370.0424505024002
+    },
+    {
+      "rate": 0.69,
+      "mean": -747.6906438760087,
+      "interval_95": [
+        -5299.037475109016,
+        4982.663183248967
+      ],
+      "probability_positive": 0.3692,
+      "unfiltered_mean": -850.8161390101425,
+      "filtered_mean": -2501.095455700938
+    },
+    {
+      "rate": 0.7,
+      "mean": -992.9463112689812,
+      "interval_95": [
+        -5428.9136821491265,
+        4586.039723505223
+      ],
+      "probability_positive": 0.332,
+      "unfiltered_mean": -1111.5868816344155,
+      "filtered_mean": -2632.1484608994774
+    },
+    {
+      "rate": 0.71,
+      "mean": -1236.1173197557819,
+      "interval_95": [
+        -5566.170976924485,
+        4197.929782643589
+      ],
+      "probability_positive": 0.2962,
+      "unfiltered_mean": -1372.3576242586885,
+      "filtered_mean": -2763.201466098017
+    },
+    {
+      "rate": 0.72,
+      "mean": -1477.041703616789,
+      "interval_95": [
+        -5668.426283918709,
+        3779.68164672549
+      ],
+      "probability_positive": 0.2644,
+      "unfiltered_mean": -1633.1283668829617,
+      "filtered_mean": -2894.254471296557
+    },
+    {
+      "rate": 0.73,
+      "mean": -1715.2675172525537,
+      "interval_95": [
+        -5778.414074722441,
+        3388.5656555854935
+      ],
+      "probability_positive": 0.2269,
+      "unfiltered_mean": -1893.8991095072345,
+      "filtered_mean": -3025.307476495096
+    },
+    {
+      "rate": 0.74,
+      "mean": -1950.484376276511,
+      "interval_95": [
+        -5891.635758389553,
+        3017.1396502122557
+      ],
+      "probability_positive": 0.1933,
+      "unfiltered_mean": -2154.669852131507,
+      "filtered_mean": -3156.360481693636
+    },
+    {
+      "rate": 0.75,
+      "mean": -2182.505240556482,
+      "interval_95": [
+        -6000.826882006855,
+        2627.618890090889
+      ],
+      "probability_positive": 0.1661,
+      "unfiltered_mean": -2415.4405947557802,
+      "filtered_mean": -3287.413486892176
+    },
+    {
+      "rate": 0.76,
+      "mean": -2411.177781173246,
+      "interval_95": [
+        -6132.6250821240565,
+        2260.439841980822
+      ],
+      "probability_positive": 0.135,
+      "unfiltered_mean": -2676.2113373800535,
+      "filtered_mean": -3418.4664920907153
+    },
+    {
+      "rate": 0.77,
+      "mean": -2635.8509375881736,
+      "interval_95": [
+        -6273.313204219474,
+        1882.7342441802325
+      ],
+      "probability_positive": 0.109,
+      "unfiltered_mean": -2936.9820800043267,
+      "filtered_mean": -3549.5194972892555
+    },
+    {
+      "rate": 0.78,
+      "mean": -2856.3602250280096,
+      "interval_95": [
+        -6384.295478157613,
+        1494.7176755194228
+      ],
+      "probability_positive": 0.0848,
+      "unfiltered_mean": -3197.7528226285995,
+      "filtered_mean": -3680.5725024877943
+    },
+    {
+      "rate": 0.79,
+      "mean": -3072.766080941943,
+      "interval_95": [
+        -6473.680955918923,
+        1132.9837407036198
+      ],
+      "probability_positive": 0.0664,
+      "unfiltered_mean": -3458.523565252873,
+      "filtered_mean": -3811.6255076863335
+    },
+    {
+      "rate": 0.8,
+      "mean": -3284.8530232155645,
+      "interval_95": [
+        -6593.319142444485,
+        746.7156574448037
+      ],
+      "probability_positive": 0.0507,
+      "unfiltered_mean": -3719.294307877146,
+      "filtered_mean": -3942.6785128848746
+    },
+    {
+      "rate": 0.81,
+      "mean": -3492.4090598316557,
+      "interval_95": [
+        -6715.535921465931,
+        359.4871236887143
+      ],
+      "probability_positive": 0.0368,
+      "unfiltered_mean": -3980.065050501418,
+      "filtered_mean": -4073.731518083413
+    },
+    {
+      "rate": 0.82,
+      "mean": -3694.860755875542,
+      "interval_95": [
+        -6841.932090579068,
+        0.057279687926404144
+      ],
+      "probability_positive": 0.025,
+      "unfiltered_mean": -4240.835793125689,
+      "filtered_mean": -4204.784523281952
+    },
+    {
+      "rate": 0.83,
+      "mean": -3892.1927943040296,
+      "interval_95": [
+        -6975.886169237801,
+        -375.10714267955916
+      ],
+      "probability_positive": 0.0165,
+      "unfiltered_mean": -4501.606535749961,
+      "filtered_mean": -4335.837528480491
+    },
+    {
+      "rate": 0.84,
+      "mean": -4084.0328825420497,
+      "interval_95": [
+        -7085.560700654127,
+        -747.7011412717899
+      ],
+      "probability_positive": 0.0096,
+      "unfiltered_mean": -4762.377278374234,
+      "filtered_mean": -4466.890533679031
+    },
+    {
+      "rate": 0.85,
+      "mean": -4270.6659830523395,
+      "interval_95": [
+        -7208.273746287118,
+        -1085.3013337402735
+      ],
+      "probability_positive": 0.0052,
+      "unfiltered_mean": -5023.1480209985075,
+      "filtered_mean": -4597.943538877571
+    },
+    {
+      "rate": 0.86,
+      "mean": -4452.119501652632,
+      "interval_95": [
+        -7309.293854305614,
+        -1439.41871242023
+      ],
+      "probability_positive": 0.0028,
+      "unfiltered_mean": -5283.91876362278,
+      "filtered_mean": -4728.996544076111
+    },
+    {
+      "rate": 0.87,
+      "mean": -4628.41046943245,
+      "interval_95": [
+        -7437.14914961059,
+        -1751.64908796094
+      ],
+      "probability_positive": 0.0016,
+      "unfiltered_mean": -5544.689506247053,
+      "filtered_mean": -4860.04954927465
+    },
+    {
+      "rate": 0.88,
+      "mean": -4799.288401313089,
+      "interval_95": [
+        -7562.120878328347,
+        -2076.820758252406
+      ],
+      "probability_positive": 0.0005,
+      "unfiltered_mean": -5805.460248871326,
+      "filtered_mean": -4991.10255447319
+    },
+    {
+      "rate": 0.89,
+      "mean": -4964.970189734446,
+      "interval_95": [
+        -7690.692714665738,
+        -2381.870766264424
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -6066.2309914955995,
+      "filtered_mean": -5122.155559671729
+    },
+    {
+      "rate": 0.9,
+      "mean": -5125.649127140795,
+      "interval_95": [
+        -7824.943847267508,
+        -2657.0755048571887
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -6327.001734119873,
+      "filtered_mean": -5253.208564870268
+    },
+    {
+      "rate": 0.91,
+      "mean": -5281.8381933962855,
+      "interval_95": [
+        -7953.416757213843,
+        -2900.749686370659
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -6587.772476744145,
+      "filtered_mean": -5384.261570068808
+    },
+    {
+      "rate": 0.92,
+      "mean": -5433.865591101251,
+      "interval_95": [
+        -8070.042273723647,
+        -3122.5934779755166
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -6848.543219368419,
+      "filtered_mean": -5515.314575267348
+    },
+    {
+      "rate": 0.93,
+      "mean": -5582.471652041191,
+      "interval_95": [
+        -8198.9893119841,
+        -3320.006609349483
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -7109.3139619926915,
+      "filtered_mean": -5646.367580465888
+    },
+    {
+      "rate": 0.94,
+      "mean": -5728.137359596655,
+      "interval_95": [
+        -8332.484391567137,
+        -3500.5900715171465
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -7370.084704616961,
+      "filtered_mean": -5777.420585664426
+    },
+    {
+      "rate": 0.95,
+      "mean": -5870.763731639806,
+      "interval_95": [
+        -8465.787737204986,
+        -3679.037044927958
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -7630.855447241233,
+      "filtered_mean": -5908.4735908629655
+    },
+    {
+      "rate": 0.96,
+      "mean": -6011.015777219637,
+      "interval_95": [
+        -8597.919784067477,
+        -3832.8039514386223
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -7891.626189865508,
+      "filtered_mean": -6039.526596061505
+    },
+    {
+      "rate": 0.97,
+      "mean": -6149.392792066979,
+      "interval_95": [
+        -8718.138156311079,
+        -3984.702567233614
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -8152.39693248978,
+      "filtered_mean": -6170.579601260044
+    },
+    {
+      "rate": 0.98,
+      "mean": -6286.052371238537,
+      "interval_95": [
+        -8848.417361973809,
+        -4119.363222175522
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -8413.167675114053,
+      "filtered_mean": -6301.632606458585
+    },
+    {
+      "rate": 0.99,
+      "mean": -6421.300630673109,
+      "interval_95": [
+        -8997.330276780727,
+        -4265.341483023758
+      ],
+      "probability_positive": 0.0,
+      "unfiltered_mean": -8673.938417738325,
+      "filtered_mean": -6432.685611657124
+    }
+  ],
+  "break_even_rate": 0.6599549034604762,
+  "sensitivity": [
+    {
+      "parameter": "p0",
+      "low_input": 0.18,
+      "high_input": 0.48,
+      "low_change": -4800.0,
+      "high_change": 7199.999999999999
+    },
+    {
+      "parameter": "V",
+      "low_input": 4,
+      "high_input": 12,
+      "low_change": -6000.0,
+      "high_change": 5999.999999999999
+    },
+    {
+      "parameter": "Cv",
+      "low_input": 0.4,
+      "high_input": 1.2,
+      "low_change": 4000.0,
+      "high_change": -3999.999999999999
+    },
+    {
+      "parameter": "N",
+      "low_input": 8000,
+      "high_input": 12500,
+      "low_change": -800.0,
+      "high_change": 1000.0
+    },
+    {
+      "parameter": "Cf",
+      "low_input": 350,
+      "high_input": 1250,
+      "low_change": 400.0,
+      "high_change": -500.0
+    },
+    {
+      "parameter": "Cc",
+      "low_input": 0.05,
+      "high_input": 0.4,
+      "low_change": 0.0,
+      "high_change": 0.0
+    },
+    {
+      "parameter": "TPR",
+      "low_input": 0.54075,
+      "high_input": 0.54075,
+      "low_change": 0.0,
+      "high_change": 0.0
+    },
+    {
+      "parameter": "FPR",
+      "low_input": 0.47775,
+      "high_input": 0.47775,
+      "low_change": 0.0,
+      "high_change": 0.0
+    }
+  ],
+  "sensitivity_base_profit": 3249.999999999999
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.org/notices/">
+  <entry>
+    <title>중복 공지</title>
+    <link href="shared" />
+    <updated>2026-12-12T00:00:00Z</updated>
+    <summary>Atom 요약은 저장하지 않습니다.</summary>
+  </entry>
+  <entry>
+    <title>최신 공지</title>
+    <link rel="self" href="entry.xml" />
+    <link rel="alternate" href="latest" />
+    <published>2026-12-12T10:00:00+09:00</published>
+    <content>Atom 본문은 저장하지 않습니다.</content>
+  </entry>
+</feed>

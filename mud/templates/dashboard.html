@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}연구 대시보드{% endblock %}
+{% block content %}
+<div class="intro">
+  <h1>합성 데이터 연구 대시보드</h1>
+  <p>혼입률에 따른 가상 수익과 생성 데이터의 검증 결과를 확인합니다.</p>
+</div>
+
+<section aria-labelledby="simulation">
+  <h2 id="simulation">시뮬레이션 결과</h2>
+  <div class="grid simulation-grid">
+    <article class="panel">
+      <h3>혼입률별 기대수익</h3>
+      {% if profit %}
+      <p>{{ simulation.disclaimer }}</p>
+      <ul class="legend">
+        <li><span class="swatch mean"></span>평균</li>
+        <li><span class="swatch band"></span>95% 구간</li>
+      </ul>
+      <svg class="plot" role="img" aria-labelledby="profit-title" viewBox="0 0 608 278">
+        <title id="profit-title">혼입률별 기대수익 평균과 95% 구간</title>
+        {% for y, label in profit.y_ticks %}
+        <line class="grid-line" x1="68" x2="588" y1="{{ y }}" y2="{{ y }}"/>
+        <text x="60" y="{{ y }}" dy=".33em" text-anchor="end">{{ label }}</text>
+        {% endfor %}
+        <polygon class="profit-band" points="{{ profit.band }}"/>
+        <line class="zero-line" x1="68" x2="588" y1="{{ profit.zero }}" y2="{{ profit.zero }}"/>
+        <polyline class="profit-mean" points="{{ profit.mean }}"/>
+        {% for x, label in profit.x_ticks %}
+        <text x="{{ x }}" y="264" text-anchor="middle">{{ label }}</text>
+        {% endfor %}
+      </svg>
+      <p class="plot-note">평균 손익분기 혼입률
+        {% if simulation.break_even_rate is none %}시험한 범위 안에 없음
+        {% else %}<strong>{{ '%.1f%%' | format(simulation.break_even_rate * 100) }}</strong>{% endif %}
+      </p>
+      {% else %}<p class="empty">측정 전</p>{% endif %}
+    </article>
+    <article class="panel">
+      <h3>민감도</h3>
+      {% if sensitivity and sensitivity.rows %}
+      <p>입력값을 하나씩 바꿨을 때의 수익 변화 (가상 단위)</p>
+      <ul class="legend">
+        <li><span class="swatch low"></span>최솟값 입력</li>
+        <li><span class="swatch high"></span>최댓값 입력</li>
+      </ul>
+      <svg class="plot" role="img" aria-labelledby="sensitivity-title" viewBox="0 0 580 {{ sensitivity.height }}">
+        <title id="sensitivity-title">매개변수별 수익 변화</title>
+        <line class="zero-line" x1="331" x2="331" y1="13" y2="{{ sensitivity.height - 12 }}"/>
+        {% for row in sensitivity.rows %}
+        <text x="12" y="{{ row.y + 4 }}">{{ row.entry.parameter }}</text>
+        {% for bar in row.bars %}
+        <rect class="{{ 'bar-low' if loop.first else 'bar-high' }}" x="{{ bar.x }}"
+              y="{{ row.y - 10 if loop.first else row.y }}" width="{{ bar.width }}" height="8"/>
+        {% endfor %}
+        {% endfor %}
+      </svg>
+      <details>
+        <summary>수치 보기</summary>
+        <table>
+          <thead><tr><th scope="col">매개변수</th><th scope="col">최솟값 효과</th><th scope="col">최댓값 효과</th></tr></thead>
+          <tbody>{% for row in sensitivity.rows %}
+          <tr><th scope="row">{{ row.entry.parameter }}</th><td>{{ '{:+,.2f}'.format(row.entry.low_change) }}</td>
+            <td>{{ '{:+,.2f}'.format(row.entry.high_change) }}</td></tr>
+          {% endfor %}</tbody>
+        </table>
+      </details>
+      {% else %}<p class="empty">측정 전</p>{% endif %}
+    </article>
+  </div>
+</section>
+
+<section aria-labelledby="experiment">
+  <h2 id="experiment">구별 실험</h2>
+  <article class="panel">
+    {% if distinguish %}
+    <p>{{ distinguish.note }} 분류 임계값은 {{ distinguish.threshold }}입니다.</p>
+    <div class="table-scroll">
+      {% set conditions = {'a_to_a': 'A 학습 → A 평가', 'b_to_b': 'B 학습 → B 평가', 'a_to_b': 'A 학습 → B 평가'} %}
+      {% set models = {'logistic': '로지스틱 회귀', 'hist_gradient_boosting': '히스토그램 부스팅'} %}
+      <table>
+        <thead><tr><th scope="col">조건</th><th scope="col">분류기</th><th scope="col">AUC</th><th scope="col">TPR</th><th scope="col">FPR</th></tr></thead>
+        <tbody>{% for condition, scores in distinguish.scores.items() %}
+        {% for model, score in scores.items() %}
+        <tr><td>{{ conditions[condition] }}</td><td>{{ models[model] }}</td><td>{{ '%.4f' | format(score.auc) }}</td>
+          <td>{{ '%.1f%%' | format(score.TPR * 100) }}</td><td>{{ '%.1f%%' | format(score.FPR * 100) }}</td></tr>
+        {% endfor %}{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}<p class="empty">측정 전</p>{% endif %}
+  </article>
+</section>
+
+<section aria-labelledby="measurements">
+  <h2 id="measurements">실측 <small>벤치마크·검증</small></h2>
+  <div class="grid">
+    <article class="panel">
+      <h3>생성·검증 벤치마크</h3>
+      {% if benchmark %}
+      <dl class="metrics">
+        <div><dt>행 수</dt><dd>{{ '{:,}'.format(benchmark.rows) }}</dd></div>
+        <div><dt>전체 소요시간</dt><dd>{{ '%.3f초' | format(benchmark.seconds) }}</dd></div>
+        <div><dt>처리 속도</dt><dd>{{ '{:,.0f}'.format(benchmark.rows_per_second) }}행/초</dd></div>
+        <div><dt>최대 상주 메모리</dt><dd>{{ '%.1f MiB' | format(benchmark.peak_memory_bytes / 1048576) }}</dd></div>
+        <div><dt>파일 용량</dt><dd>{{ '%.1f MiB' | format(benchmark.disk_bytes / 1048576) }}</dd></div>
+        <div><dt>워커</dt><dd>{{ benchmark.workers }}개</dd></div>
+      </dl>
+      {% else %}<p class="empty">측정 전</p>{% endif %}
+    </article>
+    <article class="panel">
+      <h3>데이터 검증</h3>
+      {% if validation %}
+      <dl class="metrics">
+        <div><dt>판정</dt><dd>{{ '통과' if validation.passed else '실패' }}</dd></div>
+        <div><dt>검사한 행 수</dt><dd>{{ '{:,}'.format(validation.rows) }}</dd></div>
+        {% if validation.duplicate_rates %}
+        <div><dt>식별자 중복률</dt><dd>{{ '%.4f%%' | format(validation.duplicate_rates.person_id.rate * 100) }}</dd></div>
+        <div><dt>이름·생일·시군구 중복률</dt><dd>{{ '%.4f%%' | format(validation.duplicate_rates.name_birth_date_sigungu.rate * 100) }}</dd></div>
+        {% endif %}
+        {% if validation.chi_square %}
+        {% for key, label in [('sido', '시도'), ('age', '연령')] %}
+        {% set stat = validation.chi_square[key].statistic %}
+        {% if stat is not none %}<div><dt>{{ label }} 카이제곱</dt><dd>{{ '%.2f' | format(stat) }}</dd></div>{% endif %}
+        {% endfor %}
+        {% endif %}
+      </dl>
+      {% if not validation.passed %}
+      <ul class="failures">{% for key, count in validation.violations.items() if count %}
+        <li>{{ key }} · {{ count }}건</li>{% endfor %}</ul>
+      {% endif %}
+      {% else %}<p class="empty">측정 전</p>{% endif %}
+    </article>
+  </div>
+</section>
+{% endblock %}
