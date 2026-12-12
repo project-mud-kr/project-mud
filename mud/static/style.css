@@ -59,6 +59,7 @@ section + section { margin-top: 1.65rem; }
 .simulation-grid { grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); }
 .panel { min-width: 0; padding: clamp(.85rem, 2.5vw, 1.45rem); background: var(--panel); border: 1px solid var(--line); border-radius: .65rem; }
 .panel > p { font-size: .9rem; }
+.panel.wide { grid-column: 1 / -1; }
 .empty { color: var(--muted); padding-block: .65rem; }
 .legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; list-style: none; padding: 0; margin: .85rem 0 0; }
 .legend li { display: flex; align-items: center; gap: .35rem; font-size: .83rem; }

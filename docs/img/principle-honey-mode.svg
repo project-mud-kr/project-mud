@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 366" width="720" height="366" role="img" aria-label="경보 뒤에는 거절하지 않고 가짜를 내줍니다" font-family="system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title>경보 뒤에는 거절하지 않고 가짜를 내줍니다</title>
+<desc>네 단계 그림. 침입자가 조회하고, 가짜 행을 건드리면 뒤에서 경보가 남고, 그 뒤로는 거절 대신 그럴듯한 가짜가 계속 나가고, 가짜에 섞인 미끼가 내 서비스로 다시 들어오면 누구에게 내준 것인지 알게 된다.</desc>
+<rect x="0.5" y="0.5" width="719" height="365" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="32.0" font-size="17" text-anchor="start" fill="#1f2328" font-weight="700">경보 뒤에는 거절하지 않고 가짜를 내줍니다</text>
+<text x="20.0" y="58.0" font-size="13" text-anchor="start" fill="#57606a">속임 모드: 침입이 의심되는 요청에 그럴듯한 가짜 기록으로 답합니다.</text>
+<rect x="13.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="93.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="93.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">1</text>
+<text x="93.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">침입자가 조회</text>
+<text x="93.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">침입자가 업무</text>
+<text x="93.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">서버를 통해 금고에</text>
+<text x="93.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">기록을 한 건씩</text>
+<text x="93.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">요청합니다</text>
+<rect x="21.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="93.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">한 건씩만 답함</text>
+<polygon points="177.0,184.0 188.0,194.0 177.0,204.0" fill="#57606a"/>
+<rect x="191.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="271.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="271.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">2</text>
+<text x="271.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">가짜 행을 건드림</text>
+<text x="271.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">묶음에 섞어 둔</text>
+<text x="271.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">가짜 행을 열면</text>
+<text x="271.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">금고가 뒤에서</text>
+<text x="271.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">경보를 남깁니다</text>
+<rect x="199.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="271.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">겉으로는 빈 응답</text>
+<polygon points="355.0,184.0 366.0,194.0 355.0,204.0" fill="#57606a"/>
+<rect x="369.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="449.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="449.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">3</text>
+<text x="449.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">가짜를 계속 내줌</text>
+<text x="449.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">그 뒤로는 거절하지</text>
+<text x="449.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">않고 그럴듯한 가짜</text>
+<text x="449.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">기록을 요청마다</text>
+<text x="449.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">만들어 내줍니다</text>
+<rect x="377.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="449.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">진짜와 같은 모양</text>
+<polygon points="533.0,184.0 544.0,194.0 533.0,204.0" fill="#57606a"/>
+<rect x="547.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+<circle cx="627.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="627.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">4</text>
+<text x="627.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">미끼가 돌아옴</text>
+<text x="627.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">가짜에 섞인 미끼가</text>
+<text x="627.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">내 서비스로 다시</text>
+<text x="627.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">들어오면 누구에게</text>
+<text x="627.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">내준 것인지 압니다</text>
+<rect x="555.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="627.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">어느 침입인지 확인</text>
+<text x="20.0" y="342.0" font-size="13" text-anchor="start" fill="#1f2328">가짜 기록은 내 시스템 안에서만 내줍니다. 바깥에 퍼뜨리지 않습니다.</text>
+</svg>

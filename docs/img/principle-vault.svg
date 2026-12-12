@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" width="720" height="380" role="img" aria-label="자료와 푸는 키를 서로 다른 곳에 둡니다" font-family="system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title>자료와 푸는 키를 서로 다른 곳에 둡니다</title>
+<desc>업무 서버가 따로 떨어진 금고에 한 건씩 요청하고, 금고가 자료 서버의 묶음을 읽어 한 건만 풀어 주는 구조 그림. 침입자가 자료 서버의 묶음만 훔치면 풀 수 없고, 통째로 풀려면 조각을 가진 사람들이 모여야 한다.</desc>
+<rect x="0.5" y="0.5" width="719" height="379" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="32.0" font-size="17" text-anchor="start" fill="#1f2328" font-weight="700">자료와 푸는 키를 서로 다른 곳에 둡니다</text>
+<text x="20.0" y="58.0" font-size="13" text-anchor="start" fill="#57606a">업무 서버는 금고에 한 건씩만 요청합니다. 금고는 그 한 건만 풀어 줍니다.</text>
+<rect x="20.0" y="76.0" width="160.0" height="170.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="100.0" y="104.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">업무 서버</text>
+<text x="100.0" y="132.0" font-size="13" text-anchor="middle" fill="#1f2328">고객 기록이</text>
+<text x="100.0" y="151.0" font-size="13" text-anchor="middle" fill="#1f2328">필요할 때 금고에</text>
+<text x="100.0" y="170.0" font-size="13" text-anchor="middle" fill="#1f2328">한 건씩 요청합니다</text>
+<rect x="540.0" y="76.0" width="160.0" height="170.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="620.0" y="104.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">자료 서버</text>
+<text x="620.0" y="132.0" font-size="13" text-anchor="middle" fill="#1f2328">풀 수 없는 묶음:</text>
+<text x="620.0" y="151.0" font-size="13" text-anchor="middle" fill="#1f2328">진짜와 가짜가</text>
+<text x="620.0" y="170.0" font-size="13" text-anchor="middle" fill="#1f2328">섞인 숫자</text>
+<rect x="548.0" y="208.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="620.0" y="226.0" font-size="13" text-anchor="middle" fill="#1f2328">4 1 9 0 7 2 5 3</text>
+<rect x="240.0" y="76.0" width="240.0" height="170.0" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+<text x="360.0" y="104.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">금고 (따로 떨어진 곳)</text>
+<text x="360.0" y="128.0" font-size="13" text-anchor="middle" fill="#57606a">키는 여기에만 둡니다</text>
+<rect x="252.0" y="142.0" width="216.0" height="26.0" rx="4" fill="#b6d8fb" stroke="#0969da" stroke-width="1"/>
+<text x="360.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">한 건씩만 풀어 줌</text>
+<rect x="252.0" y="174.0" width="216.0" height="26.0" rx="4" fill="#b6d8fb" stroke="#0969da" stroke-width="1"/>
+<text x="360.0" y="192.0" font-size="13" text-anchor="middle" fill="#1f2328">속도 제한: 1분에 60건</text>
+<rect x="252.0" y="206.0" width="216.0" height="26.0" rx="4" fill="#b6d8fb" stroke="#0969da" stroke-width="1"/>
+<text x="360.0" y="224.0" font-size="13" text-anchor="middle" fill="#1f2328">조회와 경보를 기록</text>
+<text x="210.0" y="150.0" font-size="13" text-anchor="middle" fill="#57606a">요청</text>
+<line x1="184.0" y1="161.0" x2="230.0" y2="161.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="228.0,155.0 238.0,161.0 228.0,167.0" fill="#57606a"/>
+<text x="510.0" y="150.0" font-size="13" text-anchor="middle" fill="#57606a">읽기</text>
+<line x1="484.0" y1="161.0" x2="530.0" y2="161.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="528.0,155.0 538.0,161.0 528.0,167.0" fill="#57606a"/>
+<line x1="360.0" y1="258.0" x2="360.0" y2="270.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="354.0,260.0 360.0,249.0 366.0,260.0" fill="#57606a"/>
+<rect x="20.0" y="270.0" width="460.0" height="64.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="250.0" y="296.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">통째로 풀기</text>
+<text x="250.0" y="318.0" font-size="13" text-anchor="middle" fill="#1f2328">조각을 나눠 가진 사람들이 정해 둔 수만큼 모여야만 할 수 있습니다</text>
+<line x1="620.0" y1="246.0" x2="620.0" y2="270.0" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="540.0" y="270.0" width="160.0" height="64.0" rx="6" fill="#ffffff" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="620.0" y="295.0" font-size="13" text-anchor="middle" fill="#cf222e">침입자가 묶음만 훔치면</text>
+<text x="620.0" y="320.0" font-size="16" text-anchor="middle" fill="#cf222e" font-weight="700">풀 수 없음</text>
+<text x="20.0" y="362.0" font-size="13" text-anchor="start" fill="#1f2328">금고 서버까지 장악당하면 이 구조로도 막지 못합니다.</text>
+</svg>

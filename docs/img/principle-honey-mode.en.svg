@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 366" width="720" height="366" role="img" aria-label="After an alarm, the vault hands out fakes instead of refusing" font-family="system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title>After an alarm, the vault hands out fakes instead of refusing</title>
+<desc>Four steps: an intruder queries, touching a fake row raises a silent alarm, after that plausible fakes keep coming instead of refusals, and when a decoy from those fakes re-enters your own service you learn who received it.</desc>
+<rect x="0.5" y="0.5" width="719" height="365" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="32.0" font-size="17" text-anchor="start" fill="#1f2328" font-weight="700">After an alarm, the vault hands out fakes instead of refusing</text>
+<text x="20.0" y="58.0" font-size="13" text-anchor="start" fill="#57606a">Deception mode: suspicious requests get plausible fake records.</text>
+<rect x="13.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="93.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="93.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">1</text>
+<text x="93.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Intruder queries</text>
+<text x="93.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">An intruder asks</text>
+<text x="93.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">the vault for</text>
+<text x="93.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">records through</text>
+<text x="93.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">the app server</text>
+<rect x="21.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="93.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">One row per answer</text>
+<polygon points="177.0,184.0 188.0,194.0 177.0,204.0" fill="#57606a"/>
+<rect x="191.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="271.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="271.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">2</text>
+<text x="271.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Fake row touched</text>
+<text x="271.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">Opening a fake row</text>
+<text x="271.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">mixed into the</text>
+<text x="271.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">bundle raises a</text>
+<text x="271.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">silent alarm</text>
+<rect x="199.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="271.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">Reply looks empty</text>
+<polygon points="355.0,184.0 366.0,194.0 355.0,204.0" fill="#57606a"/>
+<rect x="369.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="449.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="449.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">3</text>
+<text x="449.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Fakes keep coming</text>
+<text x="449.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">After that it does</text>
+<text x="449.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">not refuse. It makes</text>
+<text x="449.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">a plausible fake</text>
+<text x="449.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">for every request</text>
+<rect x="377.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="449.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">Same shape as real</text>
+<polygon points="533.0,184.0 544.0,194.0 533.0,204.0" fill="#57606a"/>
+<rect x="547.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+<circle cx="627.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="627.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">4</text>
+<text x="627.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Decoy comes back</text>
+<text x="627.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">If a decoy from the</text>
+<text x="627.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">fakes returns to</text>
+<text x="627.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">your service, you</text>
+<text x="627.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">learn who got it</text>
+<rect x="555.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="627.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">Intrusion named</text>
+<text x="20.0" y="342.0" font-size="13" text-anchor="start" fill="#1f2328">Fake records are served only inside your own system, never spread outside.</text>
+</svg>

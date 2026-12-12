@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" width="720" height="380" role="img" aria-label="Data and the keys that open it are kept apart" font-family="system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title>Data and the keys that open it are kept apart</title>
+<desc>Structure diagram: the app server asks a separate vault for one row at a time, and the vault reads the bundle on the data server and opens only that row. An intruder who steals only the bundle cannot open it. Opening everything needs enough people who each hold a piece.</desc>
+<rect x="0.5" y="0.5" width="719" height="379" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="32.0" font-size="17" text-anchor="start" fill="#1f2328" font-weight="700">Data and the keys that open it are kept apart</text>
+<text x="20.0" y="58.0" font-size="13" text-anchor="start" fill="#57606a">The app server asks for one row at a time. The vault opens only that row.</text>
+<rect x="20.0" y="76.0" width="160.0" height="170.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="100.0" y="104.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">App server</text>
+<text x="100.0" y="132.0" font-size="13" text-anchor="middle" fill="#1f2328">Asks the vault</text>
+<text x="100.0" y="151.0" font-size="13" text-anchor="middle" fill="#1f2328">for one row</text>
+<text x="100.0" y="170.0" font-size="13" text-anchor="middle" fill="#1f2328">when it needs</text>
+<text x="100.0" y="189.0" font-size="13" text-anchor="middle" fill="#1f2328">a customer record</text>
+<rect x="540.0" y="76.0" width="160.0" height="170.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="620.0" y="104.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Data server</text>
+<text x="620.0" y="132.0" font-size="13" text-anchor="middle" fill="#1f2328">A bundle that</text>
+<text x="620.0" y="151.0" font-size="13" text-anchor="middle" fill="#1f2328">cannot be opened:</text>
+<text x="620.0" y="170.0" font-size="13" text-anchor="middle" fill="#1f2328">real and fake rows</text>
+<text x="620.0" y="189.0" font-size="13" text-anchor="middle" fill="#1f2328">mixed as numbers</text>
+<rect x="548.0" y="208.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="620.0" y="226.0" font-size="13" text-anchor="middle" fill="#1f2328">4 1 9 0 7 2 5 3</text>
+<rect x="240.0" y="76.0" width="240.0" height="170.0" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+<text x="360.0" y="104.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Vault (a separate place)</text>
+<text x="360.0" y="128.0" font-size="13" text-anchor="middle" fill="#57606a">The keys stay only here</text>
+<rect x="252.0" y="142.0" width="216.0" height="26.0" rx="4" fill="#b6d8fb" stroke="#0969da" stroke-width="1"/>
+<text x="360.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">Opens one row at a time</text>
+<rect x="252.0" y="174.0" width="216.0" height="26.0" rx="4" fill="#b6d8fb" stroke="#0969da" stroke-width="1"/>
+<text x="360.0" y="192.0" font-size="13" text-anchor="middle" fill="#1f2328">Rate limit: 60 per minute</text>
+<rect x="252.0" y="206.0" width="216.0" height="26.0" rx="4" fill="#b6d8fb" stroke="#0969da" stroke-width="1"/>
+<text x="360.0" y="224.0" font-size="13" text-anchor="middle" fill="#1f2328">Logs lookups and alarms</text>
+<text x="210.0" y="150.0" font-size="13" text-anchor="middle" fill="#57606a">ask</text>
+<line x1="184.0" y1="161.0" x2="230.0" y2="161.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="228.0,155.0 238.0,161.0 228.0,167.0" fill="#57606a"/>
+<text x="510.0" y="150.0" font-size="13" text-anchor="middle" fill="#57606a">read</text>
+<line x1="484.0" y1="161.0" x2="530.0" y2="161.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="528.0,155.0 538.0,161.0 528.0,167.0" fill="#57606a"/>
+<line x1="360.0" y1="258.0" x2="360.0" y2="270.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="354.0,260.0 360.0,249.0 366.0,260.0" fill="#57606a"/>
+<rect x="20.0" y="270.0" width="460.0" height="64.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="250.0" y="296.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Open everything</text>
+<text x="250.0" y="318.0" font-size="13" text-anchor="middle" fill="#1f2328">Only when enough people who each hold a piece come together</text>
+<line x1="620.0" y1="246.0" x2="620.0" y2="270.0" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="540.0" y="270.0" width="160.0" height="64.0" rx="6" fill="#ffffff" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="620.0" y="295.0" font-size="13" text-anchor="middle" fill="#cf222e">Bundle stolen alone</text>
+<text x="620.0" y="320.0" font-size="16" text-anchor="middle" fill="#cf222e" font-weight="700">Cannot open it</text>
+<text x="20.0" y="362.0" font-size="13" text-anchor="start" fill="#1f2328">If the vault server itself is taken over, this structure does not stop the theft.</text>
+</svg>

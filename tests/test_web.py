@@ -31,6 +31,7 @@ def test_pages_and_security_headers_without_results(workdir, monkeypatch):
         assert dashboard.status_code == 200
         assert '측정 전' in dashboard.text
         assert '어떻게 막나' in dashboard.text
+        assert '훔쳐 간 뒤에도 쓸 수 없게' in dashboard.text
         assert '<svg' not in dashboard.text
         assert '등록된 서비스가 없습니다.' in client.get('/privacy').text
         assert client.post('/').status_code == 405

@@ -42,6 +42,27 @@ A JSON profile describes any table (columns, ranges, relations), so the same gen
 
 An MCP server and a skill file let assistants such as Claude call the generator and the decoy tools directly ("make 1,000 test customer records", "plant decoy rows in this table"). The secret key never appears in tool output, and files stay inside one working folder. See [docs/AI_TOOLS.md](docs/AI_TOOLS.md) (Korean).
 
+## Keeping data useless even if keys are stolen (experimental)
+
+If the key that separates real records from fake ones is stolen together with the data, mixing in fakes stops helping. These experimental features mix fakes into the keys too, and keep the ability to open the data away from the data. They assume a break-in will happen and aim to make the stolen copy hard to use.
+
+| Method | What it does | Guide |
+| --- | --- | --- |
+| Decoy keys | Several keys are made. Each one yields a plausible customer list, and using a list from a decoy key raises an alert. | [docs/KEYMIX.md](docs/KEYMIX.md) (Korean) |
+| Combination key | A wrong passphrase gives no error, only another plausible list. Fake lists are not stored, so the stored size does not grow. | [docs/COMBOKEY.md](docs/COMBOKEY.md) (Korean) |
+| Checker | When a thief tries stolen values against your service, a decoy value raises an alarm as it arrives. With 10 keys, the first try is caught 90% of the time. | [docs/HONEYCHECK.md](docs/HONEYCHECK.md) (Korean) |
+| Vault | The data server holds only a bundle that cannot be opened there. A separate vault opens one row at a time. When a break-in is suspected, it hands out plausible fakes instead of refusing. | [docs/VAULT.md](docs/VAULT.md) (Korean) |
+
+<img src="docs/img/principle-vault.en.svg" alt="Structure diagram: the app server asks a separate vault for one row at a time, and the vault opens only that row from the bundle on the data server. An intruder who steals only the bundle cannot open it. Opening everything needs enough people who each hold a piece." width="720">
+
+The data server holds only a bundle that cannot be opened there, and a separate vault keeps the keys and opens one row at a time. If the vault server itself is taken over, this does not stop the theft.
+
+<img src="docs/img/principle-honey-mode.en.svg" alt="Four steps: an intruder queries, touching a fake row raises a silent alarm, after that plausible fakes keep coming instead of refusals, and when a decoy from those fakes re-enters your service you learn who received it." width="720">
+
+When a break-in is suspected, the vault hands out plausible fakes instead of refusing. If a decoy from those fakes later re-enters your own service, the vault tells you who received it.
+
+These are experimental implementations that carry known research ideas (chaffing and winnowing, honeywords, honey encryption) over to customer tables. A thief who cross-checks against other leaked data can still pick out real records, and none of this replaces encryption.
+
 ## Quick start
 
 ```bash

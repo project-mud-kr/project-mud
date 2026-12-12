@@ -66,6 +66,37 @@ T = {
              ('B 보관함에서 샜음',)),
         ),
         'bait_foot': '미끼 예: 김*유 · 010-****-1234 (실제로는 없는 사람)',
+        'vault_title': '자료와 푸는 키를 서로 다른 곳에 둡니다',
+        'vault_sub': '업무 서버는 금고에 한 건씩만 요청합니다. 금고는 그 한 건만 풀어 줍니다.',
+        'vault_desc': '업무 서버가 따로 떨어진 금고에 한 건씩 요청하고, 금고가 자료 서버의 묶음을 읽어 '
+                      '한 건만 풀어 주는 구조 그림. 침입자가 자료 서버의 묶음만 훔치면 풀 수 없고, '
+                      '통째로 풀려면 조각을 가진 사람들이 모여야 한다.',
+        'vault_app': ('업무 서버', ('고객 기록이', '필요할 때 금고에', '한 건씩 요청합니다')),
+        'vault_core': ('금고 (따로 떨어진 곳)', '키는 여기에만 둡니다',
+                       ('한 건씩만 풀어 줌', '속도 제한: 1분에 60건', '조회와 경보를 기록')),
+        'vault_data': ('자료 서버', ('풀 수 없는 묶음:', '진짜와 가짜가', '섞인 숫자')),
+        'vault_arrows': ('요청', '읽기'),
+        'vault_all': ('통째로 풀기', '조각을 나눠 가진 사람들이 정해 둔 수만큼 모여야만 할 수 있습니다'),
+        'vault_thief': ('침입자가 묶음만 훔치면', '풀 수 없음'),
+        'vault_foot': '금고 서버까지 장악당하면 이 구조로도 막지 못합니다.',
+        'honey_title': '경보 뒤에는 거절하지 않고 가짜를 내줍니다',
+        'honey_sub': '속임 모드: 침입이 의심되는 요청에 그럴듯한 가짜 기록으로 답합니다.',
+        'honey_desc': '네 단계 그림. 침입자가 조회하고, 가짜 행을 건드리면 뒤에서 경보가 남고, '
+                      '그 뒤로는 거절 대신 그럴듯한 가짜가 계속 나가고, 가짜에 섞인 미끼가 '
+                      '내 서비스로 다시 들어오면 누구에게 내준 것인지 알게 된다.',
+        'honey_steps': (
+            ('침입자가 조회', ('침입자가 업무', '서버를 통해 금고에', '기록을 한 건씩', '요청합니다'),
+             ('한 건씩만 답함',)),
+            ('가짜 행을 건드림', ('묶음에 섞어 둔', '가짜 행을 열면', '금고가 뒤에서', '경보를 남깁니다'),
+             ('겉으로는 빈 응답',)),
+            ('가짜를 계속 내줌', ('그 뒤로는 거절하지', '않고 그럴듯한 가짜', '기록을 요청마다',
+                           '만들어 내줍니다'),
+             ('진짜와 같은 모양',)),
+            ('미끼가 돌아옴', ('가짜에 섞인 미끼가', '내 서비스로 다시', '들어오면 누구에게',
+                         '내준 것인지 압니다'),
+             ('어느 침입인지 확인',)),
+        ),
+        'honey_foot': '가짜 기록은 내 시스템 안에서만 내줍니다. 바깥에 퍼뜨리지 않습니다.',
     },
     'en': {
         'x_rate': 'Share of fake records in the stolen data',
@@ -116,6 +147,46 @@ T = {
              ('Leak is in store B',)),
         ),
         'bait_foot': 'Decoy example: Kim *yu · 010-****-1234 (not a real person)',
+        'vault_title': 'Data and the keys that open it are kept apart',
+        'vault_sub': 'The app server asks for one row at a time. The vault opens only that row.',
+        'vault_desc': 'Structure diagram: the app server asks a separate vault for one row at a '
+                      'time, and the vault reads the bundle on the data server and opens only '
+                      'that row. An intruder who steals only the bundle cannot open it. Opening '
+                      'everything needs enough people who each hold a piece.',
+        'vault_app': ('App server', ('Asks the vault', 'for one row', 'when it needs',
+                                     'a customer record')),
+        'vault_core': ('Vault (a separate place)', 'The keys stay only here',
+                       ('Opens one row at a time', 'Rate limit: 60 per minute',
+                        'Logs lookups and alarms')),
+        'vault_data': ('Data server', ('A bundle that', 'cannot be opened:', 'real and fake rows',
+                                       'mixed as numbers')),
+        'vault_arrows': ('ask', 'read'),
+        'vault_all': ('Open everything',
+                      'Only when enough people who each hold a piece come together'),
+        'vault_thief': ('Bundle stolen alone', 'Cannot open it'),
+        'vault_foot': 'If the vault server itself is taken over, this structure does not stop '
+                      'the theft.',
+        'honey_title': 'After an alarm, the vault hands out fakes instead of refusing',
+        'honey_sub': 'Deception mode: suspicious requests get plausible fake records.',
+        'honey_desc': 'Four steps: an intruder queries, touching a fake row raises a silent '
+                      'alarm, after that plausible fakes keep coming instead of refusals, and '
+                      'when a decoy from those fakes re-enters your own service you learn who '
+                      'received it.',
+        'honey_steps': (
+            ('Intruder queries', ('An intruder asks', 'the vault for', 'records through',
+                                  'the app server'),
+             ('One row per answer',)),
+            ('Fake row touched', ('Opening a fake row', 'mixed into the', 'bundle raises a',
+                                  'silent alarm'),
+             ('Reply looks empty',)),
+            ('Fakes keep coming', ('After that it does', 'not refuse. It makes',
+                                   'a plausible fake', 'for every request'),
+             ('Same shape as real',)),
+            ('Decoy comes back', ('If a decoy from the', 'fakes returns to', 'your service, you',
+                                  'learn who got it'),
+             ('Intrusion named',)),
+        ),
+        'honey_foot': 'Fake records are served only inside your own system, never spread outside.',
     },
 }
 SIDO_EN = {
@@ -141,12 +212,13 @@ def n(value):
 class Svg:
     """글자가 그림 밖으로 나가거나 서로 겹치면 바로 오류를 낸다."""
 
-    def __init__(self, height, title):
+    def __init__(self, height, title, desc=None):
         self.w, self.h, self.boxes = W, height, []
         self.parts = [
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" width="{W}" '
             f'height="{height}" role="img" aria-label={quoteattr(title)} font-family="{FONT}">',
             f'<title>{escape(title)}</title>',
+            *([f'<desc>{escape(desc)}</desc>'] if desc else []),
             f'<rect x="0.5" y="0.5" width="{W - 1}" height="{height - 1}" rx="8" fill="{BG}" '
             f'stroke="{GRID}"/>',
         ]
@@ -395,14 +467,55 @@ def mix_diagram(t):
     return svg.render()
 
 
-def bait_diagram(t):
-    svg = Svg(366, t['bait_title'])
-    svg.text(20, 58, t['bait_sub'], fill=MUTED)
+def vault_diagram(t):
+    svg = Svg(380, t['vault_title'], t['vault_desc'])
+    svg.text(20, 58, t['vault_sub'], fill=MUTED)
+    top, height, row = 76, 170, 270
+    for left, width, (head, body) in ((20, 160, t['vault_app']), (540, 160, t['vault_data'])):
+        svg.rect(left, top, width, height, stroke=GRID, width=1.5, rx=6)
+        svg.text(left + width / 2, top + 28, head, size=14, anchor='middle', bold=True,
+                 maxw=width - 16)
+        svg.lines(left + width / 2, top + 56, body, maxw=width - 16)
+    svg.rect(548, top + 132, 144, 26, fill='#fff8c5', stroke=ORANGE, dash='4 3', rx=4)
+    svg.text(620, top + 150, '4 1 9 0 7 2 5 3', anchor='middle', maxw=132)
+    head, body, chips = t['vault_core']
+    svg.rect(240, top, 240, height, stroke=INK, width=2.5, rx=6)
+    svg.text(360, top + 28, head, size=14, anchor='middle', bold=True, maxw=224)
+    svg.text(360, top + 52, body, anchor='middle', fill=MUTED, maxw=224)
+    for index, chip in enumerate(chips):
+        y = top + 66 + index * 32
+        svg.rect(252, y, 216, 26, fill=PALE, stroke=BLUE, rx=4)
+        svg.text(360, y + 18, chip, anchor='middle', maxw=204)
+    for x, label in zip((180, 480), t['vault_arrows']):
+        svg.text(x + 30, top + 74, label, anchor='middle', fill=MUTED, maxw=52)
+        svg.arrow(x, top + 85, x + 60)
+    # 통째로 풀기: 조각을 가진 사람들 → 금고
+    svg.line(360, top + height + 12, 360, row, stroke=MUTED, width=2)
+    svg.add(f'<polygon points="354.0,{n(top + height + 14)} 360.0,{n(top + height + 3)} '
+            f'366.0,{n(top + height + 14)}" fill="{MUTED}"/>')
+    svg.rect(20, row, 460, 64, stroke=GRID, width=1.5, rx=6)
+    svg.text(250, row + 26, t['vault_all'][0], size=14, anchor='middle', bold=True, maxw=444)
+    svg.text(250, row + 48, t['vault_all'][1], anchor='middle', maxw=444)
+    # 침입자가 자료 서버의 묶음만 훔친 경우
+    svg.line(620, top + height, 620, row, stroke=RED, width=2, dash='6 4')
+    svg.rect(540, row, 160, 64, stroke=RED, width=2, dash='6 4', rx=6)
+    svg.text(620, row + 25, t['vault_thief'][0], anchor='middle', fill=RED, maxw=148)
+    svg.text(620, row + 50, t['vault_thief'][1], size=16, anchor='middle', fill=RED, bold=True,
+             maxw=148)
+    svg.text(20, 362, t['vault_foot'])
+    return svg.render()
+
+
+def steps_diagram(t, key):
+    """네 단계 흐름 그림. key는 'bait' 또는 'honey'."""
+    steps = t[key + '_steps']
+    svg = Svg(366, t[key + '_title'], t.get(key + '_desc'))
+    svg.text(20, 58, t[key + '_sub'], fill=MUTED)
     width, gap, top, height = 160, 18, 76, 236
-    for index, (head, body, notes) in enumerate(t['bait_steps']):
+    for index, (head, body, notes) in enumerate(steps):
         left = 13 + index * (width + gap)
         center = left + width / 2
-        last = index == len(t['bait_steps']) - 1
+        last = index == len(steps) - 1
         svg.rect(left, top, width, height, stroke=INK if last else GRID,
                  width=2.5 if last else 1.5, rx=6)
         svg.add(f'<circle cx="{n(center)}" cy="{n(top + 24)}" r="13" fill="{BLUE}"/>')
@@ -418,7 +531,7 @@ def bait_diagram(t):
             svg.add(f'<polygon points="{n(left + width + 4)},{n(top + 108)} '
                     f'{n(left + width + gap - 3)},{n(top + 118)} '
                     f'{n(left + width + 4)},{n(top + 128)}" fill="{MUTED}"/>')
-    svg.text(20, 342, t['bait_foot'])
+    svg.text(20, 342, t[key + '_foot'])
     return svg.render()
 
 
@@ -440,7 +553,9 @@ def build(results=ROOT / 'results', out=ROOT / 'docs/img'):
         t = T[lang]
         charts = {
             'principle-mix': mix_diagram(t),
-            'principle-decoy': bait_diagram(t),
+            'principle-decoy': steps_diagram(t, 'bait'),
+            'principle-vault': vault_diagram(t),
+            'principle-honey-mode': steps_diagram(t, 'honey'),
             'effect-profit': profit_chart(simulation, t),
             'effect-probability': probability_chart(simulation, t),
             'effect-distinguish': auc_chart(distinguish, t),
