@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 366" width="720" height="366" role="img" aria-label="Mixing in fake records lowers the value of stolen data" font-family="system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title>Mixing in fake records lowers the value of stolen data</title>
+<rect x="0.5" y="0.5" width="719" height="365" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="32.0" font-size="17" text-anchor="start" fill="#1f2328" font-weight="700">Mixing in fake records lowers the value of stolen data</text>
+<text x="20.0" y="66.0" font-size="14" text-anchor="start" fill="#1f2328" font-weight="700">Without fake records</text>
+<rect x="20.0" y="76.0" width="220.0" height="100.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="130.0" y="98.0" font-size="13" text-anchor="middle" fill="#1f2328">Stolen data: 10 real</text>
+<rect x="43.0" y="110.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="58.0" y="127.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="79.0" y="110.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="94.0" y="127.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="115.0" y="110.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="130.0" y="127.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="151.0" y="110.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="166.0" y="127.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="187.0" y="110.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="202.0" y="127.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="43.0" y="141.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="58.0" y="158.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="79.0" y="141.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="94.0" y="158.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="115.0" y="141.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="130.0" y="158.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="151.0" y="141.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="166.0" y="158.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="187.0" y="141.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="202.0" y="158.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<line x1="244.0" y1="126.0" x2="265.0" y2="126.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="263.0,120.0 273.0,126.0 263.0,132.0" fill="#57606a"/>
+<rect x="275.0" y="76.0" width="215.0" height="100.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="382.5" y="121.5" font-size="13" text-anchor="middle" fill="#1f2328">No sorting needed.</text>
+<text x="382.5" y="140.5" font-size="13" text-anchor="middle" fill="#1f2328">Every record is usable.</text>
+<line x1="494.0" y1="126.0" x2="515.0" y2="126.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="513.0,120.0 523.0,126.0 513.0,132.0" fill="#57606a"/>
+<rect x="525.0" y="76.0" width="175.0" height="100.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="612.5" y="132.0" font-size="16" text-anchor="middle" fill="#1f2328" font-weight="700">High value</text>
+<text x="20.0" y="208.0" font-size="14" text-anchor="start" fill="#1f2328" font-weight="700">With fake records mixed in</text>
+<rect x="20.0" y="218.0" width="220.0" height="100.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="130.0" y="240.0" font-size="13" text-anchor="middle" fill="#1f2328">Stolen data: 3 real + 7 fake</text>
+<rect x="43.0" y="252.0" width="30.0" height="25.0" rx="4" fill="#ffffff" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="58.0" y="269.5" font-size="13" text-anchor="middle" font-weight="700" fill="#bc4c00">F</text>
+<rect x="79.0" y="252.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="94.0" y="269.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="115.0" y="252.0" width="30.0" height="25.0" rx="4" fill="#ffffff" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="130.0" y="269.5" font-size="13" text-anchor="middle" font-weight="700" fill="#bc4c00">F</text>
+<rect x="151.0" y="252.0" width="30.0" height="25.0" rx="4" fill="#ffffff" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="166.0" y="269.5" font-size="13" text-anchor="middle" font-weight="700" fill="#bc4c00">F</text>
+<rect x="187.0" y="252.0" width="30.0" height="25.0" rx="4" fill="#ffffff" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="202.0" y="269.5" font-size="13" text-anchor="middle" font-weight="700" fill="#bc4c00">F</text>
+<rect x="43.0" y="283.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="58.0" y="300.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="79.0" y="283.0" width="30.0" height="25.0" rx="4" fill="#ffffff" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="94.0" y="300.5" font-size="13" text-anchor="middle" font-weight="700" fill="#bc4c00">F</text>
+<rect x="115.0" y="283.0" width="30.0" height="25.0" rx="4" fill="#ffffff" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="130.0" y="300.5" font-size="13" text-anchor="middle" font-weight="700" fill="#bc4c00">F</text>
+<rect x="151.0" y="283.0" width="30.0" height="25.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="166.0" y="300.5" font-size="13" text-anchor="middle" font-weight="700" fill="#ffffff">R</text>
+<rect x="187.0" y="283.0" width="30.0" height="25.0" rx="4" fill="#ffffff" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="202.0" y="300.5" font-size="13" text-anchor="middle" font-weight="700" fill="#bc4c00">F</text>
+<line x1="244.0" y1="268.0" x2="265.0" y2="268.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="263.0,262.0 273.0,268.0 263.0,274.0" fill="#57606a"/>
+<rect x="275.0" y="218.0" width="215.0" height="100.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="382.5" y="254.0" font-size="13" text-anchor="middle" fill="#1f2328">Sorting real from fake</text>
+<text x="382.5" y="273.0" font-size="13" text-anchor="middle" fill="#1f2328">costs money and time.</text>
+<text x="382.5" y="292.0" font-size="13" text-anchor="middle" fill="#1f2328">Buyers stop trusting it.</text>
+<line x1="494.0" y1="268.0" x2="515.0" y2="268.0" stroke="#57606a" stroke-width="2"/>
+<polygon points="513.0,262.0 523.0,268.0 513.0,274.0" fill="#57606a"/>
+<rect x="525.0" y="218.0" width="175.0" height="100.0" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+<text x="612.5" y="274.0" font-size="16" text-anchor="middle" fill="#1f2328" font-weight="700">Value drops</text>
+<rect x="20.0" y="331.0" width="30.0" height="20.0" rx="4" fill="#0969da" stroke="#0969da" stroke-width="1.5"/>
+<text x="58.0" y="346.0" font-size="13" text-anchor="start" fill="#1f2328">Real record</text>
+<rect x="164.3" y="331.0" width="30.0" height="20.0" rx="4" fill="#ffffff" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="202.3" y="346.0" font-size="13" text-anchor="start" fill="#1f2328">Fake record</text>
+</svg>

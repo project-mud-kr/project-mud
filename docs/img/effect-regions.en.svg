@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 548" width="720" height="548" role="img" aria-label="Do the regions of the made records match the target?" font-family="system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title>Do the regions of the made records match the target?</title>
+<rect x="0.5" y="0.5" width="719" height="547" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="32.0" font-size="17" text-anchor="start" fill="#1f2328" font-weight="700">Do the regions of the made records match the target?</text>
+<text x="20.0" y="58.0" font-size="13" text-anchor="start" fill="#57606a">1,000,000 fake records counted by region</text>
+<rect x="20.0" y="75.0" width="28.0" height="12.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<text x="54.0" y="86.0" font-size="13" text-anchor="start" fill="#1f2328">Share in the made records</text>
+<line x1="271.0" y1="73.0" x2="271.0" y2="89.0" stroke="#1f2328" stroke-width="3"/>
+<text x="291.0" y="86.0" font-size="13" text-anchor="start" fill="#1f2328">Configured target share</text>
+<line x1="150.0" y1="112.0" x2="150.0" y2="491.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="150.0" y="508.0" font-size="13" text-anchor="middle" fill="#57606a">0%</text>
+<line x1="266.7" y1="112.0" x2="266.7" y2="491.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="266.7" y="508.0" font-size="13" text-anchor="middle" fill="#57606a">5%</text>
+<line x1="383.3" y1="112.0" x2="383.3" y2="491.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="383.3" y="508.0" font-size="13" text-anchor="middle" fill="#57606a">10%</text>
+<line x1="500.0" y1="112.0" x2="500.0" y2="491.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="500.0" y="508.0" font-size="13" text-anchor="middle" fill="#57606a">15%</text>
+<text x="140.0" y="128.0" font-size="13" text-anchor="end" fill="#1f2328">Seoul</text>
+<rect x="150.0" y="117.0" width="305.2" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="454.3" y1="114.0" x2="454.3" y2="133.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="128.0" font-size="13" text-anchor="start" fill="#1f2328">13.08% (target 13.04%)</text>
+<text x="140.0" y="150.0" font-size="13" text-anchor="end" fill="#1f2328">Busan</text>
+<rect x="150.0" y="139.0" width="202.7" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="352.9" y1="136.0" x2="352.9" y2="155.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="150.0" font-size="13" text-anchor="start" fill="#1f2328">8.69% (target 8.70%)</text>
+<text x="140.0" y="172.0" font-size="13" text-anchor="end" fill="#1f2328">Daegu</text>
+<rect x="150.0" y="161.0" width="102.5" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="158.0" x2="251.4" y2="177.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="172.0" font-size="13" text-anchor="start" fill="#1f2328">4.39% (target 4.35%)</text>
+<text x="140.0" y="194.0" font-size="13" text-anchor="end" fill="#1f2328">Incheon</text>
+<rect x="150.0" y="183.0" width="202.7" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="352.9" y1="180.0" x2="352.9" y2="199.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="194.0" font-size="13" text-anchor="start" fill="#1f2328">8.69% (target 8.70%)</text>
+<text x="140.0" y="216.0" font-size="13" text-anchor="end" fill="#1f2328">Gwangju</text>
+<rect x="150.0" y="205.0" width="100.6" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="202.0" x2="251.4" y2="221.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="216.0" font-size="13" text-anchor="start" fill="#1f2328">4.31% (target 4.35%)</text>
+<text x="140.0" y="238.0" font-size="13" text-anchor="end" fill="#1f2328">Daejeon</text>
+<rect x="150.0" y="227.0" width="101.0" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="224.0" x2="251.4" y2="243.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="238.0" font-size="13" text-anchor="start" fill="#1f2328">4.33% (target 4.35%)</text>
+<text x="140.0" y="260.0" font-size="13" text-anchor="end" fill="#1f2328">Ulsan</text>
+<rect x="150.0" y="249.0" width="101.2" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="246.0" x2="251.4" y2="265.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="260.0" font-size="13" text-anchor="start" fill="#1f2328">4.34% (target 4.35%)</text>
+<text x="140.0" y="282.0" font-size="13" text-anchor="end" fill="#1f2328">Sejong</text>
+<rect x="150.0" y="271.0" width="101.7" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="268.0" x2="251.4" y2="287.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="282.0" font-size="13" text-anchor="start" fill="#1f2328">4.36% (target 4.35%)</text>
+<text x="140.0" y="304.0" font-size="13" text-anchor="end" fill="#1f2328">Gyeonggi</text>
+<rect x="150.0" y="293.0" width="304.4" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="454.3" y1="290.0" x2="454.3" y2="309.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="304.0" font-size="13" text-anchor="start" fill="#1f2328">13.05% (target 13.04%)</text>
+<text x="140.0" y="326.0" font-size="13" text-anchor="end" fill="#1f2328">Gangwon</text>
+<rect x="150.0" y="315.0" width="101.3" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="312.0" x2="251.4" y2="331.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="326.0" font-size="13" text-anchor="start" fill="#1f2328">4.34% (target 4.35%)</text>
+<text x="140.0" y="348.0" font-size="13" text-anchor="end" fill="#1f2328">Chungbuk</text>
+<rect x="150.0" y="337.0" width="101.0" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="334.0" x2="251.4" y2="353.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="348.0" font-size="13" text-anchor="start" fill="#1f2328">4.33% (target 4.35%)</text>
+<text x="140.0" y="370.0" font-size="13" text-anchor="end" fill="#1f2328">Chungnam</text>
+<rect x="150.0" y="359.0" width="100.5" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="356.0" x2="251.4" y2="375.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="370.0" font-size="13" text-anchor="start" fill="#1f2328">4.31% (target 4.35%)</text>
+<text x="140.0" y="392.0" font-size="13" text-anchor="end" fill="#1f2328">Jeonbuk</text>
+<rect x="150.0" y="381.0" width="101.5" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="378.0" x2="251.4" y2="397.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="392.0" font-size="13" text-anchor="start" fill="#1f2328">4.35% (target 4.35%)</text>
+<text x="140.0" y="414.0" font-size="13" text-anchor="end" fill="#1f2328">Jeonnam</text>
+<rect x="150.0" y="403.0" width="102.0" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="400.0" x2="251.4" y2="419.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="414.0" font-size="13" text-anchor="start" fill="#1f2328">4.37% (target 4.35%)</text>
+<text x="140.0" y="436.0" font-size="13" text-anchor="end" fill="#1f2328">Gyeongbuk</text>
+<rect x="150.0" y="425.0" width="101.3" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="422.0" x2="251.4" y2="441.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="436.0" font-size="13" text-anchor="start" fill="#1f2328">4.34% (target 4.35%)</text>
+<text x="140.0" y="458.0" font-size="13" text-anchor="end" fill="#1f2328">Gyeongnam</text>
+<rect x="150.0" y="447.0" width="102.2" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="444.0" x2="251.4" y2="463.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="458.0" font-size="13" text-anchor="start" fill="#1f2328">4.38% (target 4.35%)</text>
+<text x="140.0" y="480.0" font-size="13" text-anchor="end" fill="#1f2328">Jeju</text>
+<rect x="150.0" y="469.0" width="101.4" height="13.0" rx="0" fill="#0969da" stroke="none" stroke-width="1"/>
+<line x1="251.4" y1="466.0" x2="251.4" y2="485.0" stroke="#1f2328" stroke-width="3"/>
+<text x="514.0" y="480.0" font-size="13" text-anchor="start" fill="#1f2328">4.34% (target 4.35%)</text>
+<text x="325.0" y="532.0" font-size="13" text-anchor="middle" fill="#1f2328">Share of all records</text>
+</svg>

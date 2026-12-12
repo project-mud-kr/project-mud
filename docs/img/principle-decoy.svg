@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 366" width="720" height="366" role="img" aria-label="미끼 기록으로 유출을 알아챕니다" font-family="system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title>미끼 기록으로 유출을 알아챕니다</title>
+<rect x="0.5" y="0.5" width="719" height="365" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="32.0" font-size="17" text-anchor="start" fill="#1f2328" font-weight="700">미끼 기록으로 유출을 알아챕니다</text>
+<text x="20.0" y="58.0" font-size="13" text-anchor="start" fill="#57606a">미끼: 아무도 쓰지 않는 가짜 고객 기록. 누군가 건드리면 유출을 알게 됩니다.</text>
+<rect x="13.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="93.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="93.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">1</text>
+<text x="93.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">미끼 심기</text>
+<text x="93.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">실제로는 없는</text>
+<text x="93.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">가짜 고객 한 명을</text>
+<text x="93.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">보관 위치마다</text>
+<text x="93.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">심어 둡니다</text>
+<rect x="21.0" y="246.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="93.0" y="264.0" font-size="13" text-anchor="middle" fill="#1f2328">A 보관함: 미끼 1</text>
+<rect x="21.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="93.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">B 보관함: 미끼 2</text>
+<polygon points="177.0,184.0 188.0,194.0 177.0,204.0" fill="#57606a"/>
+<rect x="191.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="271.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="271.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">2</text>
+<text x="271.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">자료가 새어 나감</text>
+<text x="271.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">누군가 자료를</text>
+<text x="271.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">훔쳐 갑니다.</text>
+<text x="271.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">미끼도 함께</text>
+<text x="271.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">나갑니다</text>
+<rect x="199.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="271.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">B 보관함 자료 유출</text>
+<polygon points="355.0,184.0 366.0,194.0 355.0,204.0" fill="#57606a"/>
+<rect x="369.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="449.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="449.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">3</text>
+<text x="449.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">미끼를 건드림</text>
+<text x="449.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">미끼 주소로</text>
+<text x="449.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">메일을 보내거나</text>
+<text x="449.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">미끼 링크를</text>
+<text x="449.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">엽니다</text>
+<rect x="377.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="449.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">미끼 2에 메일 도착</text>
+<polygon points="533.0,184.0 544.0,194.0 533.0,204.0" fill="#57606a"/>
+<rect x="547.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+<circle cx="627.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="627.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">4</text>
+<text x="627.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">알림</text>
+<text x="627.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">어느 보관 위치의</text>
+<text x="627.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">자료가 샜는지</text>
+<text x="627.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">알려 줍니다</text>
+<rect x="555.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="627.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">B 보관함에서 샜음</text>
+<text x="20.0" y="342.0" font-size="13" text-anchor="start" fill="#1f2328">미끼 예: 김*유 · 010-****-1234 (실제로는 없는 사람)</text>
+</svg>

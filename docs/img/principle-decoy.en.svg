@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 366" width="720" height="366" role="img" aria-label="Decoy records reveal a leak" font-family="system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title>Decoy records reveal a leak</title>
+<rect x="0.5" y="0.5" width="719" height="365" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="32.0" font-size="17" text-anchor="start" fill="#1f2328" font-weight="700">Decoy records reveal a leak</text>
+<text x="20.0" y="58.0" font-size="13" text-anchor="start" fill="#57606a">Decoy: a fake customer record nobody uses. A touch means the data leaked.</text>
+<rect x="13.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="93.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="93.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">1</text>
+<text x="93.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Plant a decoy</text>
+<text x="93.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">One fake customer</text>
+<text x="93.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">who does not exist</text>
+<text x="93.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">goes into each</text>
+<text x="93.0" y="217.0" font-size="13" text-anchor="middle" fill="#1f2328">storage place</text>
+<rect x="21.0" y="246.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="93.0" y="264.0" font-size="13" text-anchor="middle" fill="#1f2328">Store A: decoy 1</text>
+<rect x="21.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="93.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">Store B: decoy 2</text>
+<polygon points="177.0,184.0 188.0,194.0 177.0,204.0" fill="#57606a"/>
+<rect x="191.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="271.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="271.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">2</text>
+<text x="271.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Data leaks</text>
+<text x="271.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">Someone steals</text>
+<text x="271.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">the data. The decoy</text>
+<text x="271.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">leaves with it.</text>
+<rect x="199.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="271.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">Store B data leaks</text>
+<polygon points="355.0,184.0 366.0,194.0 355.0,204.0" fill="#57606a"/>
+<rect x="369.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<circle cx="449.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="449.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">3</text>
+<text x="449.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Decoy is touched</text>
+<text x="449.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">Someone emails</text>
+<text x="449.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">the decoy address</text>
+<text x="449.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">or opens its link</text>
+<rect x="377.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="449.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">Mail hits decoy 2</text>
+<polygon points="533.0,184.0 544.0,194.0 533.0,204.0" fill="#57606a"/>
+<rect x="547.0" y="76.0" width="160.0" height="236.0" rx="6" fill="#ffffff" stroke="#1f2328" stroke-width="2.5"/>
+<circle cx="627.0" cy="100.0" r="13" fill="#0969da"/>
+<text x="627.0" y="105.0" font-size="14" text-anchor="middle" font-weight="700" fill="#ffffff">4</text>
+<text x="627.0" y="136.0" font-size="14" text-anchor="middle" fill="#1f2328" font-weight="700">Alert</text>
+<text x="627.0" y="160.0" font-size="13" text-anchor="middle" fill="#1f2328">You learn which</text>
+<text x="627.0" y="179.0" font-size="13" text-anchor="middle" fill="#1f2328">storage place</text>
+<text x="627.0" y="198.0" font-size="13" text-anchor="middle" fill="#1f2328">leaked</text>
+<rect x="555.0" y="278.0" width="144.0" height="26.0" rx="4" fill="#fff8c5" stroke="#bc4c00" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="627.0" y="296.0" font-size="13" text-anchor="middle" fill="#1f2328">Leak is in store B</text>
+<text x="20.0" y="342.0" font-size="13" text-anchor="start" fill="#1f2328">Decoy example: Kim *yu · 010-****-1234 (not a real person)</text>
+</svg>

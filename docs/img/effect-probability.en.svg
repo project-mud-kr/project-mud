@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 404" width="720" height="404" role="img" aria-label="More fake records, lower chance that the thief profits" font-family="system-ui, 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+<title>More fake records, lower chance that the thief profits</title>
+<rect x="0.5" y="0.5" width="719" height="403" rx="8" fill="#ffffff" stroke="#d0d7de"/>
+<text x="20.0" y="32.0" font-size="17" text-anchor="start" fill="#1f2328" font-weight="700">More fake records, lower chance that the thief profits</text>
+<text x="20.0" y="58.0" font-size="13" text-anchor="start" fill="#57606a">Vertical: chance that the thief makes a profit (model estimate)</text>
+<line x1="84.0" y1="340.0" x2="692.0" y2="340.0" stroke="#1f2328" stroke-width="1.5"/>
+<text x="76.0" y="344.5" font-size="13" text-anchor="end" fill="#57606a">0%</text>
+<line x1="84.0" y1="275.0" x2="692.0" y2="275.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="76.0" y="279.5" font-size="13" text-anchor="end" fill="#57606a">25%</text>
+<line x1="84.0" y1="210.0" x2="692.0" y2="210.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="76.0" y="214.5" font-size="13" text-anchor="end" fill="#57606a">50%</text>
+<line x1="84.0" y1="145.0" x2="692.0" y2="145.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="76.0" y="149.5" font-size="13" text-anchor="end" fill="#57606a">75%</text>
+<line x1="84.0" y1="80.0" x2="692.0" y2="80.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="76.0" y="84.5" font-size="13" text-anchor="end" fill="#57606a">100%</text>
+<line x1="84.0" y1="340.0" x2="84.0" y2="345.0" stroke="#57606a" stroke-width="1"/>
+<text x="84.0" y="362.0" font-size="13" text-anchor="middle" fill="#57606a">0%</text>
+<line x1="205.6" y1="340.0" x2="205.6" y2="345.0" stroke="#57606a" stroke-width="1"/>
+<text x="205.6" y="362.0" font-size="13" text-anchor="middle" fill="#57606a">20%</text>
+<line x1="327.2" y1="340.0" x2="327.2" y2="345.0" stroke="#57606a" stroke-width="1"/>
+<text x="327.2" y="362.0" font-size="13" text-anchor="middle" fill="#57606a">40%</text>
+<line x1="448.8" y1="340.0" x2="448.8" y2="345.0" stroke="#57606a" stroke-width="1"/>
+<text x="448.8" y="362.0" font-size="13" text-anchor="middle" fill="#57606a">60%</text>
+<line x1="570.4" y1="340.0" x2="570.4" y2="345.0" stroke="#57606a" stroke-width="1"/>
+<text x="570.4" y="362.0" font-size="13" text-anchor="middle" fill="#57606a">80%</text>
+<line x1="692.0" y1="340.0" x2="692.0" y2="345.0" stroke="#57606a" stroke-width="1"/>
+<text x="692.0" y="362.0" font-size="13" text-anchor="middle" fill="#57606a">100%</text>
+<text x="388.0" y="386.0" font-size="13" text-anchor="middle" fill="#1f2328">Share of fake records in the stolen data</text>
+<path d="M84.0,80.4 L90.1,80.6 L96.2,80.6 L102.2,80.7 L108.3,80.7 L114.4,80.8 L120.5,80.8 L126.6,80.9 L132.6,81.0 L138.7,81.3 L144.8,81.5 L150.9,81.6 L157.0,81.8 L163.0,81.9 L169.1,82.2 L175.2,82.4 L181.3,82.7 L187.4,82.8 L193.4,83.0 L199.5,83.1 L205.6,83.6 L211.7,83.8 L217.8,84.2 L223.8,84.5 L229.9,84.9 L236.0,85.2 L242.1,85.7 L248.2,86.3 L254.2,86.9 L260.3,87.4 L266.4,88.0 L272.5,88.5 L278.6,89.0 L284.6,90.0 L290.7,90.9 L296.8,91.7 L302.9,92.7 L309.0,93.8 L315.0,95.2 L321.1,96.6 L327.2,98.2 L333.3,99.8 L339.4,101.6 L345.4,103.2 L351.5,105.2 L357.6,107.7 L363.7,110.1 L369.8,112.4 L375.8,114.4 L381.9,117.0 L388.0,119.9 L394.1,123.3 L400.2,126.7 L406.2,129.5 L412.3,133.1 L418.4,137.1 L424.5,141.5 L430.6,146.5 L436.6,151.1 L442.7,155.9 L448.8,161.8 L454.9,167.9 L461.0,174.6 L467.0,181.4 L473.1,188.2 L479.2,195.5 L485.3,203.3 L491.4,211.8 L497.4,219.0 L503.5,227.1 L509.6,235.7 L515.7,244.4 L521.8,253.1 L527.8,262.6 L533.9,271.6 L540.0,279.9 L546.1,288.4 L552.2,296.6 L558.2,305.2 L564.3,311.8 L570.4,317.3 L576.5,322.5 L582.6,327.6 L588.6,330.8 L594.7,333.7 L600.8,336.0 L606.9,337.6 L613.0,338.5 L619.0,339.4 L625.1,339.7 L631.2,339.9 L637.3,340.0 L643.4,340.0 L649.4,340.0 L655.5,340.0 L661.6,340.0 L667.7,340.0 L673.8,340.0 L679.8,340.0 L685.9,340.0" fill="none" stroke="#0969da" stroke-width="2.5"/>
+<line x1="495.9" y1="80.0" x2="495.9" y2="340.0" stroke="#cf222e" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="503.9" y="96.0" font-size="13" text-anchor="start" fill="#cf222e" font-weight="700">Break-even: 67.7% fake</text>
+</svg>
