@@ -50,15 +50,43 @@ We ran `python -m mud.gate simulate`. The first two policies assume one correct 
 | --- | ---: | ---: |
 | Online guessing, conventional lockout | 5/100 = 5% / 4.920% | 0% / 0% |
 | Online guessing, decoy after repeated failures | 5/100 = 5% / 4.920% | 95% / 95.080% |
-| Stolen hash store, honeywords (K=10) | 1/K = 10% / 9.905% | (K−1)/K = 90% / 90.095% |
+| Stolen hash store, honeywords (K=10) | 1/K = 10% / 9.895% | (K−1)/K = 90% / 90.105% |
 
 The simulation applied 10,000 random substitutions, deletions, insertions, and adjacent swaps to a sample password. The predicted chance of a honeyword match in this model was 0% and the run found **0 matches in 10,000 trials**. The first three edits have edit distance at most one, and an adjacent swap has distance at most two. Each honeyword has edit distance at least three from the real password.
+
+### Identifying the real password
+
+We ran `python -m mud.gate simulate --seed 141 --password-candidates 10 --distinguish-trials 2000` for 2,000 trials of each password type. The old generator used a syllable table. The new generator replaces a listed word with another listed word of the same length. For a word outside the list, it builds a new word using letter sequences counted in the list. Both replacement paths preserve the case of each letter.
+
+We shuffled the word list with seed 141, used 80% for generation, and reserved 20% for the out-of-list evaluation. Word-based passwords appended a four-digit year or two to three digits. Some had an initial capital or a common symbol. Random strings had 12 to 16 characters and used `random_password=True`. All three attackers are assumed to know the ten candidates.
+
+- The least-similar attacker picks the candidate with the greatest mean normalized edit distance between its letters and those of the other candidates, breaking ties uniformly.
+- The generator-aware attacker picks uniformly among candidates the generation rules cannot produce. If only one remains, it picks that candidate. If every candidate is possible, it picks uniformly among all ten.
+- The uniform attacker is the control. Each candidate has the same chance of being picked, so the expected success rate is 10%.
+
+The table gives first-guess success rates among successful enrollments, with Wilson 95% confidence intervals. A result passes if the upper bound is at most 15%.
+
+| Password type | Attacker | Before, success (95% CI) and verdict | After, success (95% CI) and verdict |
+| --- | --- | --- | --- |
+| In-list word | Least similar | 46.60% (44.42%–48.79%), fail | 10.75% (9.47%–12.18%), pass |
+| In-list word | Generator-aware | 99.00% (98.46%–99.35%), fail | 11.05% (9.75%–12.50%), pass |
+| In-list word | Uniform | 11.35% (10.03%–12.81%), pass | 10.90% (9.61%–12.34%), pass |
+| Out-of-list word | Least similar | 47.75% (45.57%–49.94%), fail | 10.25% (9.00%–11.66%), pass |
+| Out-of-list word | Generator-aware | 99.15% (98.64%–99.47%), fail | 22.50% (20.72%–24.38%), fail |
+| Out-of-list word | Uniform | 10.90% (9.61%–12.34%), pass | 9.00% (7.82%–10.33%), pass |
+| Random string | Least similar | 9.70% (8.48%–11.08%), pass | 9.70% (8.48%–11.08%), pass |
+| Random string | Generator-aware | 9.45% (8.24%–10.81%), pass | 9.45% (8.24%–10.81%), pass |
+| Random string | Uniform | 10.45% (9.18%–11.87%), pass | 10.45% (9.18%–11.87%), pass |
+
+There were zero enrollment failures in 6,000 trials before the change and zero in 6,000 after it. The least-similar test did not reproduce the previously reported 26.5%. The exact method of the earlier test is unknown.
+
+The word list comes from EFF's 2016 publication. It retains lowercase English words of three to nine letters and sorts them alphabetically. [EFF Large Wordlist for Passphrases](https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt), [EFF copyright policy (CC BY 4.0)](https://www.eff.org/copyright)
 
 ## Limits
 
 - This scheme raises an alert when someone uses a honeyword recovered from a stolen hash store. People guessing from outside are unlikely to enter a honeyword, so ordinary lockout handles those attempts. If the checker file is stolen with the hash store, it reveals the real positions. A password leaked by another site where it was reused can already be known to an attacker.
-- The default generator preserves where character types appear and uses a small table of syllables, a range of plausible years, and common symbols. Someone who knows the account holder's name or birthday can use that knowledge to rank the candidates. If the real password and honeywords follow the same random distribution and the candidates give no other clues, the shape alone cannot identify the real password. Applications can pass `enroll(..., random_password=True)` for password managers that sample uniformly within character classes. Managers use different distributions, and the edit-distance rule also affects the candidates, so this implementation offers no guarantee of perfect indistinguishability.
-- Measured: we tested 400 passwords shaped like word + number + symbol (for example `coffee1991#`). A simple rule, "pick the candidate least similar to the others", found the real password 26.5% of the time among 10 candidates. It would be 10% if the candidates were indistinguishable. Decoys come from one syllable table and resemble each other; a word a person chose does not. The 90% in the table above assumes the thief picks evenly, so expect less for passwords people choose.
+- The generator-aware attacker exceeded the limit for out-of-list words. If a user's word is outside the list and the learned letter sequences cannot produce it, the real password can stand out. The Honeywords paper also explains that this risk depends on how closely the generator matches the distribution of user-chosen passwords. [Honeywords paper, section 4.1.2 and table 1](https://people.csail.mit.edu/rivest/pubs/JR13.pdf)
+- Someone who knows the account holder's name or birthday can use that information to rank the candidates. Applications can pass `enroll(..., random_password=True)` for password managers that sample uniformly within character classes. Password managers vary in how they generate strings, and the edit-distance rule also affects the candidates.
 - Short passwords can fail enrollment when the generator cannot find enough candidates of the same shape at the required edit distance. Choose a longer password and try again. Measure detection and typo rates in the deployment environment.
 
 Ari Juels and Ronald L. Rivest's 2013 paper covers the separate checker, similar-looking honeywords, typos, and attacker knowledge. [Honeywords paper](https://people.csail.mit.edu/rivest/pubs/JR13.pdf)

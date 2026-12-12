@@ -1,8 +1,10 @@
 """가짜 비밀번호를 확인하고 인증 실패 횟수를 관리한다."""
 
 import argparse
+from collections import defaultdict
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
+from functools import cache
 import hashlib
 import hmac
 import json
@@ -10,9 +12,10 @@ import math
 import os
 from pathlib import Path
 import random
+import re
 import sqlite3
-from itertools import groupby, islice
-from string import ascii_lowercase, ascii_uppercase, digits, punctuation
+from itertools import combinations, groupby, islice
+from string import ascii_letters, ascii_lowercase, ascii_uppercase, digits, punctuation
 from time import time
 
 from . import combokey, honeycheck, keymix, lite
@@ -28,6 +31,17 @@ SYLLABLES = (
     "pa", "po", "ra", "ri", "ro", "sa", "si", "so", "ta", "te", "to", "yu", "za",
 )
 COMMON_SYMBOLS = "!@#$%&*?._-"
+WORDLIST = Path(__file__).resolve().parents[1] / "configs" / "honeywords_en.txt"
+LETTER_RUN = re.compile(r"[a-zA-Z]+")
+DISTINGUISH_LIMIT = 0.15
+DISTINGUISH_TRIALS = 2_000
+DISTINGUISH_KINDS = {
+    "in_table": "표 안 낱말형", "out_of_table": "표 밖 낱말형", "random": "무작위 문자열형",
+}
+DISTINGUISH_ATTACKERS = {
+    "least_similar": "덜 닮은 것 고르기", "generator_aware": "생성기를 아는 공격자",
+    "uniform": "고르게 찍기",
+}
 SYSTEM_RANDOM = random.SystemRandom()
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS failures (kind TEXT, digest BLOB, at REAL NOT NULL);
@@ -77,10 +91,68 @@ def _within_two_edits(left, right):
     return previous.get(len(right), 3) <= 2
 
 
-def _honeywords(password, count, rng, *, random_password=False):
+def _word_kind(char):
+    kind = _character_kind(char)
+    return ascii_lowercase if kind == ascii_uppercase else kind
+
+
+class _WordModel:
+    """길이별 낱말과 그 낱말에서 센 다음 글자 빈도."""
+
+    def __init__(self, words, *, use_syllables=False):
+        by_length = defaultdict(list)
+        transitions = defaultdict(list)
+        for word in words:
+            by_length[len(word)].append(word)
+            prefix = "^^"
+            for char in word:
+                transitions[prefix[-2:]].append(char)
+                transitions[prefix[-1:]].append(char)
+                prefix += char
+        self.words = frozenset(words)
+        self.by_length = dict(by_length)
+        self.transitions = {prefix: "".join(chars) for prefix, chars in transitions.items()}
+        self.use_syllables = use_syllables
+
+    def _next_letters(self, prefix):
+        return (self.transitions.get(prefix[-2:]) or self.transitions.get(prefix[-1:])
+                or self.transitions["^^"])
+
+    def replace(self, run, rng):
+        if run.lower() in self.words:
+            word = rng.choice(self.by_length[len(run)])
+        elif self.use_syllables:
+            word = "".join(rng.choices(SYLLABLES, k=(len(run) + 1) // 2))[:len(run)]
+        else:
+            prefix = "^^"
+            for _ in run:
+                prefix += rng.choice(self._next_letters(prefix))
+            word = prefix[2:]
+        return "".join(char.upper() if original.isupper() else char
+                       for original, char in zip(run, word))
+
+    def supports(self, word):
+        if word in self.words:
+            return True
+        if self.use_syllables:
+            return _syllable_support(word)
+        prefix = "^^" + word
+        return all(prefix[i] in self._next_letters(prefix[i - 2:i])
+                   for i in range(2, len(prefix)))
+
+
+@cache
+def _default_word_model():
+    return _WordModel(_wordlist())
+
+
+def _honeywords(password, count, rng, *, random_password=False, word_model=None):
     if not isinstance(password, str) or not 3 <= len(password) <= 1024 or not password.isprintable():
         raise ValueError("비밀번호는 표시할 수 있는 글자 3~1024자로 입력하세요.")
-    groups = [(kind, "".join(run)) for kind, run in groupby(password, _character_kind)]
+    classify = _character_kind if random_password else _word_kind
+    groups = [(kind, "".join(run)) for kind, run in groupby(password, classify)]
+    if not random_password and word_model is None and any(kind == ascii_lowercase for kind, _ in groups):
+        word_model = _default_word_model()
     words = {password}
     for _ in range(count * 100):
         parts = []
@@ -88,10 +160,8 @@ def _honeywords(password, count, rng, *, random_password=False):
             size = len(run)
             if kind == " ":
                 part = run
-            elif not random_password and kind in (ascii_lowercase, ascii_uppercase):
-                part = "".join(rng.choices(SYLLABLES, k=(size + 1) // 2))[:size]
-                if kind == ascii_uppercase:
-                    part = part.upper()
+            elif not random_password and kind == ascii_lowercase:
+                part = word_model.replace(run, rng)
             elif not random_password and kind == digits and size == 4 and 1900 <= int(run) <= 2099:
                 part = str(rng.randint(1900, 2099))
             else:
@@ -413,16 +483,144 @@ def _simulate_honeywords(count, trials, seed):
     }
 
 
-def simulate(candidates=100, max_fails=5, trials=20_000, seed=141, password_candidates=PASSWORD_CANDIDATES):
+@cache
+def _wordlist():
+    return tuple(line for line in WORDLIST.read_text(encoding="utf-8").splitlines()
+                 if line and not line.startswith("#"))
+
+
+def _syllable_support(word):
+    # 끝 음절은 필요한 길이에서 잘릴 수 있다.
+    reachable = {0}
+    for start in range(len(word)):
+        if start in reachable:
+            for syllable in SYLLABLES:
+                end = min(start + len(syllable), len(word))
+                if word.startswith(syllable[:end - start], start):
+                    reachable.add(end)
+    return len(word) in reachable
+
+
+def _can_generate(candidate, word_model, *, random_password):
+    if random_password:
+        return True  # 이 시험의 무작위 후보는 모두 영문·숫자·ASCII 기호로 만든다.
+    return (
+        all(char not in punctuation or char in COMMON_SYMBOLS for char in candidate)
+        and all(word_model.supports(word.lower()) for word in LETTER_RUN.findall(candidate))
+    )
+
+
+def _edit_distance(left, right):
+    row = list(range(len(right) + 1))
+    for i, char in enumerate(left, 1):
+        next_row = [i]
+        for j, other in enumerate(right, 1):
+            next_row.append(min(next_row[-1] + 1, row[j] + 1, row[j - 1] + (char != other)))
+        row = next_row
+    return row[-1]
+
+
+def _least_similar(candidates):
+    letters = ["".join(LETTER_RUN.findall(word)).lower() for word in candidates]
+    scores = [0] * len(candidates)
+    # 한 후보 묶음의 글자 수는 같으므로 평균과 정규화의 분모는 순위에 영향을 주지 않는다.
+    for left, right in combinations(range(len(candidates)), 2):
+        distance = _edit_distance(letters[left], letters[right])
+        scores[left] += distance
+        scores[right] += distance
+    highest = max(scores)
+    return [i for i, score in enumerate(scores) if score == highest]
+
+
+def _wilson(hits, total):
+    if not total:
+        return None
+    rate = hits / total
+    z = 1.959963984540054
+    scale = 1 + z**2 / total
+    center = (rate + z**2 / (2 * total)) / scale
+    margin = z * math.sqrt((rate * (1 - rate) + z**2 / (4 * total)) / total) / scale
+    return [max(0.0, center - margin), min(1.0, center + margin)]
+
+
+def _trial_password(rng, words, *, random_password):
+    if random_password:
+        return "".join(rng.choices(ascii_letters + digits + punctuation, k=rng.randint(12, 16)))
+    word = rng.choice(words)
+    if rng.randrange(3) == 0:
+        word = word.capitalize()
+    width = rng.choice((2, 3, 4))
+    number = (str(rng.randint(1900, 2099)) if width == 4
+              else "".join(rng.choices(digits, k=width)))
+    symbol = rng.choice(COMMON_SYMBOLS) if rng.randrange(2) else ""
+    return word + number + symbol
+
+
+def _distinguish_honeywords(count, trials, seed, *, use_syllables=False):
+    words = list(_wordlist())
+    random.Random(seed).shuffle(words)
+    split = len(words) * 4 // 5
+    generation, evaluation = words[:split], words[split:]
+    word_model = _WordModel(generation, use_syllables=use_syllables)
+    observations = {}
+    for kind, pool in zip(DISTINGUISH_KINDS, (generation, evaluation, ())):
+        passwords = random.Random(seed)
+        decoys = random.Random(seed + 1)
+        guesses = random.Random(seed + 2)
+        random_password = kind == "random"
+        hits = dict.fromkeys(DISTINGUISH_ATTACKERS, 0)
+        failures = 0
+        for _ in range(trials):
+            password = _trial_password(passwords, pool, random_password=random_password)
+            try:
+                candidates = _honeywords(password, count, decoys, random_password=random_password,
+                                         word_model=word_model)
+            except ValueError:
+                failures += 1
+                continue
+            genuine = candidates.index(password)
+            all_indices = range(count)
+            outside = [i for i, candidate in enumerate(candidates)
+                       if not _can_generate(candidate, word_model, random_password=random_password)]
+            hits["least_similar"] += guesses.choice(_least_similar(candidates)) == genuine
+            hits["generator_aware"] += guesses.choice(outside or all_indices) == genuine
+            hits["uniform"] += guesses.choice(all_indices) == genuine
+        enrolled = trials - failures
+        attackers = {}
+        for attacker, successes in hits.items():
+            interval = _wilson(successes, enrolled)
+            attackers[attacker] = {
+                "hits": successes, "rate": successes / enrolled if enrolled else None,
+                "wilson_95": interval, "passes": interval is not None and interval[1] <= DISTINGUISH_LIMIT,
+            }
+        observations[kind] = {
+            "registration_failures": failures, "registration_failure_rate": failures / trials,
+            "attackers": attackers,
+        }
+    failures = sum(row["registration_failures"] for row in observations.values())
+    return {
+        "candidates": count, "seed": seed, "trials_per_kind": trials,
+        "pass_upper_limit": DISTINGUISH_LIMIT, "registration_failures": failures,
+        "registration_failure_rate": failures / (len(observations) * trials),
+        "kinds": observations,
+    }
+
+
+def simulate(candidates=100, max_fails=5, trials=20_000, seed=141, password_candidates=PASSWORD_CANDIDATES,
+             *, distinguish_trials=DISTINGUISH_TRIALS):
     """일반 추측과 해시 저장소 유출에서 각 정책을 비교한다."""
     if not 1 <= max_fails < candidates or trials < 1:
         raise ValueError("후보는 잠금 문턱보다 많아야 하고 모의 횟수는 양수여야 합니다.")
     if not 2 <= password_candidates <= 100:
         raise ValueError("비밀번호 후보 수는 2~100개로 지정하세요.")
+    if distinguish_trials < 1:
+        raise ValueError("구별 시험 횟수는 양수여야 합니다.")
     rng = random.Random(seed)
     genuine = sum(rng.randint(1, candidates) <= max_fails for _ in range(trials))
     missed = trials - genuine
     probability = max_fails / candidates
+    honeywords = _simulate_honeywords(password_candidates, trials, seed)
+    honeywords["distinguish"] = _distinguish_honeywords(password_candidates, distinguish_trials, seed)
     return {
         "candidates": candidates, "max_fails": max_fails, "trials": trials, "seed": seed,
         "genuine_runs": genuine, "locked_runs": missed,
@@ -430,7 +628,7 @@ def simulate(candidates=100, max_fails=5, trials=20_000, seed=141, password_cand
                  "visible_lock_at": max_fails, "fake_exact": 0, "fake_simulated": 0 if genuine else None},
         "gate": {"real_exact": probability, "real_simulated": genuine / trials,
                  "visible_lock_at": None, "fake_exact": 1 - probability, "fake_simulated": missed / trials},
-        "honeywords": _simulate_honeywords(password_candidates, trials, seed),
+        "honeywords": honeywords,
     }
 
 
@@ -442,10 +640,13 @@ def main(argv=None):
     command.add_argument("--trials", type=int, default=20_000)
     command.add_argument("--seed", type=int, default=141)
     command.add_argument("--password-candidates", type=int, default=PASSWORD_CANDIDATES)
+    command.add_argument("--distinguish-trials", type=int, default=DISTINGUISH_TRIALS,
+                         help="비밀번호 종류마다 구별 시험을 시행할 횟수")
     command.add_argument("--json", action="store_true", help="모의 결과를 JSON으로 표시합니다.")
     args = parser.parse_args(argv)
     try:
-        result = simulate(args.candidates, args.max_fails, args.trials, args.seed, args.password_candidates)
+        result = simulate(args.candidates, args.max_fails, args.trials, args.seed, args.password_candidates,
+                          distinguish_trials=args.distinguish_trials)
     except ValueError as error:
         parser.error(str(error))
     if args.json:
@@ -470,6 +671,20 @@ def main(argv=None):
     print(f"| 가짜 비밀번호 | 1/K = {honeywords['real_exact']:.3%} / {honeywords['real_simulated']:.3%} | "
           f"(K-1)/K = {honeywords['detected_exact']:.3%} / {honeywords['detected_simulated']:.3%} | "
           f"0% / {honeywords['typo_hits']:,}/{honeywords['typo_trials']:,} |")
+    distinguish = honeywords["distinguish"]
+    print(f"\n구별 시험 (시드 {distinguish['seed']}, 종류마다 {distinguish['trials_per_kind']:,}회)")
+    print("| 비밀번호 종류 | 공격자 | 성공률 | 윌슨 95% 신뢰구간 | 판정 |")
+    print("| --- | --- | ---: | --- | --- |")
+    for kind, row in distinguish["kinds"].items():
+        for attacker, stats in row["attackers"].items():
+            rate, interval = stats["rate"], stats["wilson_95"]
+            rate_text = f"{rate:.2%}" if rate is not None else "측정 전"
+            interval_text = f"{interval[0]:.2%}~{interval[1]:.2%}" if interval else "측정 전"
+            verdict = "통과" if stats["passes"] else "기준 미달"
+            print(f"| {DISTINGUISH_KINDS[kind]} | {DISTINGUISH_ATTACKERS[attacker]} | "
+                  f"{rate_text} | {interval_text} | {verdict} |")
+    failure_rate = distinguish["registration_failure_rate"]
+    print(f"등록 실패 {distinguish['registration_failures']:,}건 ({failure_rate:.2%})")
     return 0
 
 

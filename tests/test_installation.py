@@ -51,6 +51,38 @@ def test_guard_requirements_match_extra():
     assert {line.split(">=")[0] for line in guard} == {"fastapi", "uvicorn"}
 
 
+def test_installed_gate_reads_wordlist(workdir):
+    import shutil
+    import subprocess
+    import sys
+    import tomllib
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    patterns = project["tool"]["setuptools"]["package-data"]["configs"]
+    source = ROOT / "configs"
+    filename = "honeywords_en.txt"
+    assert any(source / filename in source.glob(pattern) for pattern in patterns)
+
+    # 설치 때처럼 두 꾸러미를 나란히 두고 저장소 밖에서 불러온다.
+    installed = workdir / "site-packages"
+    (installed / "configs").mkdir(parents=True)
+    shutil.copyfile(source / filename, installed / "configs" / filename)
+    shutil.copytree(ROOT / "mud", installed / "mud", ignore=shutil.ignore_patterns("__pycache__"))
+    code = '''
+import sys
+sys.path.insert(0, sys.argv[1])
+for module in ("numpy", "polars", "sklearn"):
+    sys.modules[module] = None
+from mud import gate
+
+words = gate._wordlist()
+assert gate.WORDLIST.is_relative_to(sys.argv[1])
+assert words and sorted(set(words)) == list(words)
+assert all(word.isascii() and word.isalpha() and word.islower() and 3 <= len(word) <= 9 for word in words)
+'''
+    subprocess.run([sys.executable, "-S", "-B", "-c", code, str(installed)], cwd=workdir, check=True)
+
+
 def test_guard_runtime_works_with_only_standard_library(workdir, monkeypatch):
     import json
     import secrets

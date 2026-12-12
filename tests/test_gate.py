@@ -219,17 +219,41 @@ def test_honeywords_match_shape_and_keep_typo_distance():
     def shape(word):
         return [(c.islower(), c.isupper(), c.isdecimal(), c.isalpha(), c.isspace()) for c in word]
 
-    for password in ("Somiri1998!", "q6Wk4&Tn8", "하나둘!21 Zz", "834", "a*b!C!q?"):
+    for password in ("CoFfEe1998!", "ZorMivax1998?", "q6Wk4&Tn8", "하나둘!21 Zz", "834", "a*b!C!q?"):
         for random_password in (False, True):
             words = gate._honeywords(password, 10, random.Random(7), random_password=random_password)
             assert len(set(words)) == 10 and password in words
             for word in set(words) - {password}:
                 assert shape(word) == shape(password)
                 assert distance(password, word) >= 3
-                if password == "Somiri1998!" and not random_password:
+                if password == "CoFfEe1998!" and not random_password:
+                    assert word[:6].lower() in gate._wordlist()
                     assert 1900 <= int(word[6:10]) <= 2099
+    assert "coffee" in gate._wordlist()
+    assert "zormivax" not in gate._wordlist()
     with pytest.raises(ValueError):
         gate._honeywords("a  ", 10, random.Random(7))
+
+
+def test_distinguish_is_seeded_and_does_not_hash(monkeypatch):
+    def unexpected_hash(*args, **kwargs):
+        pytest.fail("구별 시험은 비밀번호를 해시하지 않는다.")
+
+    monkeypatch.setattr(gate.hashlib, "scrypt", unexpected_hash)
+    result = gate.simulate(trials=300, distinguish_trials=300)["honeywords"]
+    assert result == gate.simulate(trials=300, distinguish_trials=300)["honeywords"]
+    assert result["typo_hits"] == 0
+    distinguish = result["distinguish"]
+    assert distinguish["trials_per_kind"] == 300
+    assert distinguish["registration_failures"] == 0
+    assert set(distinguish["kinds"]) == {"in_table", "out_of_table", "random"}
+    for row in distinguish["kinds"].values():
+        assert set(row["attackers"]) == {"least_similar", "generator_aware", "uniform"}
+        assert row["attackers"]["uniform"]["rate"] == pytest.approx(1 / 10, abs=0.045)
+        for stats in row["attackers"].values():
+            low, high = stats["wilson_95"]
+            assert low <= stats["rate"] <= high
+            assert stats["passes"] == (high <= 0.15)
 
 
 def test_simulation_and_standard_library_gate(workdir):
@@ -247,7 +271,7 @@ instance.enroll("표준 라이브러리 시험 계정", "Orami1997?")
 assert instance.login("표준 라이브러리 시험 계정", "Orami1997?").action == "allow"
 assert instance.login("표준 라이브러리 시험 계정", "틀린 비밀번호").action == "locked"
 
-result = gate.simulate()["honeywords"]
+result = gate.simulate(distinguish_trials=200)["honeywords"]
 assert result["real_exact"] == 0.1
 assert result["detected_exact"] == 0.9
 assert result["real_simulated"] + result["detected_simulated"] == 1
