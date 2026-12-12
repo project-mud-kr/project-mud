@@ -66,6 +66,17 @@ Claude 같은 AI 도구에 이 프로젝트를 연결하면 "시험용 가짜 �
 연결 통로(MCP 서버)와 안내 파일(스킬)을 넣어 두었습니다. 비밀키는 AI의 답에 나오지 않고, 파일은 정해 둔 폴더 안에서만 읽고 씁니다.
 연결 방법은 [docs/AI_TOOLS.md](docs/AI_TOOLS.md)에 있습니다.
 
+## 키를 훔쳐도 소용없게 보관하기 (시범)
+
+자료를 가려내는 키가 자료와 함께 털리면 가짜를 섞은 효과가 사라집니다. 그래서 키에도 가짜를 섞는 두 가지 시범 기능을 넣었습니다.
+
+| 방식 | 하는 일 | 문서 |
+| --- | --- | --- |
+| 미끼 키 | 키를 여러 개 만듭니다. 어느 키로 걸러 내도 그럴듯한 고객 명단이 나오고, 미끼 키의 명단을 쓰면 알림이 울립니다. | [docs/KEYMIX.md](docs/KEYMIX.md) |
+| 조합 키 | 암호 문구가 틀려도 오류 없이 그럴듯한 명단이 나옵니다. 가짜 명단을 저장하지 않으므로 보관 크기가 늘지 않습니다. | [docs/COMBOKEY.md](docs/COMBOKEY.md) |
+
+두 방식 모두 알려진 연구(chaffing and winnowing, honeywords, honey encryption)의 원리를 고객 명단 표에 옮긴 시범 구현입니다. 도둑이 다른 유출 자료와 맞춰 보면 진짜를 골라낼 수 있다는 한계가 있고, 암호화를 대신하지 않습니다.
+
 ## 구조
 
 ```mermaid
@@ -321,6 +332,10 @@ flowchart LR
 | [scikit-learn](https://github.com/scikit-learn/scikit-learn) | 구별 시험의 분류 프로그램 | BSD-3-Clause |
 | [pytest](https://github.com/pytest-dev/pytest) | 테스트 | MIT |
 | [Caddy](https://github.com/caddyserver/caddy) | 서버의 HTTPS 처리(배포할 때) | Apache-2.0 |
+
+## 찾아보기 낱말
+
+이 저장소가 다루는 주제입니다. 한국어: 합성 데이터, 가짜 개인정보 생성기, 테스트용 고객 데이터, 허니토큰, 미끼 기록, 유출 탐지, 개인정보 유출 대응, 반도체·배터리 공정 합성 자료. English: Korean synthetic PII generator, fake test data, honeytokens, canary records, data breach detection, deception, decoy keys, honey encryption, MCP server, agent skill.
 
 ## 라이선스
 
