@@ -93,7 +93,7 @@ workdir = Path(sys.argv[1])
 instance = vault.Vault(workdir / "vault", workdir / "records.vault", response_floor=0)
 row = instance.open_row(min(instance._real), caller="조회")
 assert instance.lookup("phone", row["phone"], caller="조회") == row
-guard = gate.Gate(workdir / "gate", max_fails=2, vault=instance)
+guard = gate.Gate(workdir / "gate", max_fails=2, vault=instance, decoy_on_lockout=True)
 assert guard.attempt("시험 계정", ok=False, caller="시험").action == "deny"
 result = guard.attempt("시험 계정", ok=False, caller="시험")
 assert result.action == "decoy"
@@ -103,7 +103,7 @@ instance._layout.encode(fake)
 copies = guard.decoy_export(result.decoy_seed, 8)
 assert all(copy["phone"] != row["phone"] for copy in copies)
 assert guard.check_token("phone", copies[0]["phone"])
-standalone = gate.Gate(workdir / "standalone", max_fails=1)
+standalone = gate.Gate(workdir / "standalone", max_fails=1, decoy_on_lockout=True)
 seed = standalone.attempt("시험 계정", ok=False).decoy_seed
 assert standalone.decoy_records(seed, 1)
 field = vault.Vault(workdir / "vault", workdir / "field.vault", response_floor=0)

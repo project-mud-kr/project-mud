@@ -85,7 +85,8 @@ def create_app(vault, *, decoy_after_fails=0):
     gate = None
     if decoy_after_fails:
         gate = Gate(vault.root / "service-gate", source_max_fails=decoy_after_fails,
-                    normal_per_minute=vault.per_minute, vault=vault, clock=vault.clock)
+                    normal_per_minute=vault.per_minute, vault=vault, clock=vault.clock,
+                    decoy_on_lockout=True)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
     lock = Lock()
     database = vault.root / DATABASE

@@ -1,52 +1,63 @@
+한국어: [GATE.md](GATE.md)
+
 # Login gate
 
-The gate opens a decoy session after the number of wrong passwords reaches the site's threshold. The session contains synthetic customer data and bait. Once the account reaches that threshold, even the correct password opens a decoy session. As with a conventional lockout, the operator verifies the account holder's identity through a separate process and resets the account. The *Honeywords* paper also discusses honeycheckers and decoy accounts. [Juels and Rivest, *Honeywords*](https://people.csail.mit.edu/rivest/pubs/JR13-conflicted-copy.pdf)
+The gate stores a shuffled set of password hashes for each account. The default set contains one real password and nine honeywords. A separate checker holds the position of the real hash. When someone submits a honeyword, the gate opens a decoy session and raises an alert. The correct password then leads to a decoy session too, until an operator verifies the account holder's identity, resets the lock, and registers a new password. Other wrong passwords are rejected. Repeated failures trigger an ordinary lockout by default.
 
-| Situation | Conventional lockout | Gate |
-| --- | --- | --- |
-| Wrong password before the threshold | Failure response | Failure response |
-| Request that reaches the threshold and later requests | Lockout screen | Decoy account screen |
-| Correct password after the account locks | Recovery after identity verification | Decoy session, then recovery after identity verification |
-| Bulk download from a decoy session | Not applicable | Synthetic rows up to the configured limit per request |
+| Policy | When the account holder might be confused | What it catches | What operators need |
+| --- | --- | --- | --- |
+| Conventional lockout | A failed attempt at the threshold shows a lockout screen | Repeated online guessing | Identity verification for recovery |
+| Decoy after repeated failures | The account holder can reach a decoy screen by making repeated mistakes | Attempts at the threshold are routed to synthetic data | Identity verification and decoy sessions |
+| Decoy on honeyword use | Ordinary typos count toward a lockout. An account that already raised an alert can see a decoy screen | Use of a honeyword recovered from a stolen hash store | Identity verification, decoy sessions, a separate checker, and alert response |
 
 ## Connect it to your service
 
-When starting the service, load `MUD_HMAC_KEY` from a secret store into the environment. Use the same key when that service restarts. Pass the result from the app's own authentication code and the connection source verified by the server to the gate. The app provides the integration functions called in this example.
+Load `MUD_HMAC_KEY` from a secret store into the service's environment and keep the key across restarts. In this example, `settings.checker_path` points to the checker file, and the application supplies the session functions.
 
 ```python
 from mud.gate import Gate
+gate = Gate("data/login-gate", checker_path=settings.checker_path, on_decoy=send_alert)
 
-gate = Gate("data/login-gate", max_fails=5, window_seconds=900, source_max_fails=20)
+def register(account, password):
+    gate.enroll(account, password)
 
 def login(account, password, peer):
-    result = gate.attempt(subject=account, ok=verify(account, password), source=peer)
-    if result.action == "allow":
-        return open_normal_session(account)
-    if result.action == "decoy":
-        return open_decoy_session(result.decoy_seed)
+    result = gate.login(account, password, source=peer)
+    if result.action == "allow": return open_normal_session(account)
+    if result.action == "decoy": return open_decoy_session(result.decoy_seed)
     return deny_login()
 ```
 
-- After verifying the account holder's identity, call `gate.reset(account)` and close any existing decoy sessions. To clear the source state separately, use `gate.reset(source=peer)`. The per-account failure count goes down when a login succeeds or when failures fall outside the time window. An account that reaches the threshold stays locked until reset. The source counts failures across accounts and unlocks one time window after it was locked.
-- Connect `on_decoy(subject, result)` to receive a callback when the threshold is first reached. If only the source locks, `subject` is `None`. When an account locks, use the callback to tell its owner how to verify their identity and reset the account through your site's email or existing alerts. SQLite stores HMACs of the account and connection source, timestamps, and failure state. The next authentication request clears old failures and expired source locks.
-- Keep the seed for the decoy session on the server. With a seed for the same account and configuration, `gate.decoy_records(seed, n)` and `gate.decoy_export(seed, n)` produce rows in the same order. Bulk requests allow up to 50,000 rows by default. The two functions share a per-minute request limit for each decoy session. The default is 10 times the normal limit of 60 requests per minute. Handle `DecoyRateLimit` when the session reaches the limit.
-- Pass a vault to `Gate(..., vault=vault)` to use the vault's columns and bait ledger. When the vault has a sealed store, the gate checks the existing index so synthetic phone or account numbers do not overlap. Use `gate.check_token(column, value)` to check the bait label for a contact value that returns to your own service. If the account has a dedicated vault caller, pass it to `attempt(..., caller=caller)` to connect honey mode. Pass the same caller to `reset(account, caller=caller)` during recovery. For callers shared by several staff members, use the per-session synthetic row functions.
+To migrate an existing password store, use the existing verifier on the next successful login for each account awaiting migration. Pass the submitted password to `enroll` after verification succeeds. Once enrollment completes, route the account through `login` and retire its old verification path and hash. Track migration separately so an account that raised an alert stays on the new path during recovery.
+
+Applications can continue using their own verifier with `attempt(account, ok=verified, source=peer)`. Select `decoy_on_lockout=True` to open decoy sessions at the failure threshold. The vault service uses this policy when the operator passes `--decoy-after-fails`.
 
 ## Integration guidelines
 
-- Give decoy sessions the same cookie format, screens, and download response formats as normal sessions. Measure and compare response times in the production environment. Keep the actual session permissions and data access paths separate on the server.
-- Discard actions taken in a decoy session. Allow real payments, email, calls to business partners, and changes to real data only in normal sessions. Sending actual payments or messages to a third party can cause legal problems. Serve synthetic data only in responses from your own systems.
-- Someone who already knows the real customers can recognize a synthetic response. The decoy screen also opens when the account holder reaches the threshold by accident, so provide an identity verification path separate from login.
+- Give the checker and the hash store separate access permissions and backup boundaries. Both files use SQLite. For a volume on another server, verify that the service can access it and that file locking and crash recovery work. Keep the default SQLite rollback journal mode for transactions that update both files. The gate denies a password match if it cannot read the checker.
+- Pass the connection source verified by the server. The gate stores account and source identifiers as HMACs. An account that reaches the threshold stays locked until reset. A source lock expires one time window after it starts. A successful login clears the account's failures.
+- The `on_decoy(account, result)` callback reports `result.reason == "honeyword"` when someone uses a honeyword. Treat it as a sign that the hash store may have leaked. The threshold-based policy reports `"lockout"` and passes `None` for source-only locks. If anyone uses a honeyword, consider resetting passwords for all accounts.
+- Verify the account holder's identity through a separate recovery process and close the account's existing sessions. Call `reset(account)` and then `enroll(account, new_password)`. Reset deletes the previous candidates for an account locked by a honeyword. Use `reset(source=peer)` to clear a source lock separately.
+- Match the appearance of cookies and screens in real and decoy sessions. Keep the decoy seed on the server and generate synthetic rows with `decoy_records(seed, n)` or `decoy_export(seed, n)`. Keep real reads, writes, payments, and email out of decoy sessions. Both functions share a per-minute request limit and raise `DecoyRateLimit` when it is exceeded. Bulk requests allow up to 50,000 rows by default.
+- Pass a vault to `Gate(..., vault=vault)` to use its columns and bait ledger. Use `gate.check_token(column, value)` to look up bait labels on values that come back to your service. For a dedicated vault caller using external authentication, pass the same caller to `attempt(..., caller=caller)` and `reset(..., caller=caller)`.
+- The candidates share a salt per account. The gate runs scrypt once on each login for both registered and unregistered accounts and compares all candidates. Measure response times in the deployment environment and limit request volume and concurrency.
 
 ## Simulation results
 
-We ran `python -m mud.gate simulate` and `python -m mud.gate simulate --max-fails 10`. We assumed 100 candidates with one correct password in a uniformly random order. Each run uses one sequence of login attempts. Entering the correct password before or on the attempt that would reach the threshold yields the same amount of real data. With the gate, entering only wrong passwords up to the threshold yields the same amount of synthetic data. Conventional lockout yields no downloads in locked runs. We calculate the share of synthetic rows using the rows actually downloaded as the denominator.
+We ran `python -m mud.gate simulate`. The first two policies assume one correct password among 100 candidates in random order, with a threshold of five failures. The honeyword policy assumes someone steals the hash store, recovers all K candidates, and picks one uniformly at random on the first try. Each scenario uses 20,000 trials with seed 141.
 
-| Threshold | Policy | Probability of getting real data (formula / simulation) | When the lockout appears | Share of synthetic rows (formula / simulation) |
-| ---: | --- | ---: | --- | ---: |
-| 5 attempts | Conventional lockout | 5% / 4.920% | 5th failure | 0% / 0% |
-| 5 attempts | Gate | 5% / 4.920% | No visible lockout | 95% / 95.080% |
-| 10 attempts | Conventional lockout | 10% / 9.965% | 10th failure | 0% / 0% |
-| 10 attempts | Gate | 10% / 9.965% | No visible lockout | 90% / 90.035% |
+| Scenario and policy | Chance of real access, formula / simulation | Chance of diversion or alert, formula / simulation |
+| --- | ---: | ---: |
+| Online guessing, conventional lockout | 5/100 = 5% / 4.920% | 0% / 0% |
+| Online guessing, decoy after repeated failures | 5/100 = 5% / 4.920% | 95% / 95.080% |
+| Stolen hash store, honeywords (K=10) | 1/K = 10% / 9.905% | (K−1)/K = 90% / 90.095% |
 
-For each threshold, we ran 20,000 trials with seed 141. The probability of getting real data is `threshold / candidate count`. Every row downloaded under conventional lockout is real. With the gate, the share of synthetic rows is `1 - probability of getting real data`. The timing column gives the attempt number when a lockout screen appears. The simulation leaves out real password distributions, when people notice a decoy, and attempts from other connection sources.
+The simulation applied 10,000 random substitutions, deletions, insertions, and adjacent swaps to a sample password. The predicted chance of a honeyword match in this model was 0% and the run found **0 matches in 10,000 trials**. The first three edits have edit distance at most one, and an adjacent swap has distance at most two. Each honeyword has edit distance at least three from the real password.
+
+## Limits
+
+- This scheme raises an alert when someone uses a honeyword recovered from a stolen hash store. People guessing from outside are unlikely to enter a honeyword, so ordinary lockout handles those attempts. If the checker file is stolen with the hash store, it reveals the real positions. A password leaked by another site where it was reused can already be known to an attacker.
+- The default generator preserves where character types appear and uses a small table of syllables, a range of plausible years, and common symbols. Someone who knows the account holder's name or birthday can use that knowledge to rank the candidates. If the real password and honeywords follow the same random distribution and the candidates give no other clues, the shape alone cannot identify the real password. Applications can pass `enroll(..., random_password=True)` for password managers that sample uniformly within character classes. Managers use different distributions, and the edit-distance rule also affects the candidates, so this implementation offers no guarantee of perfect indistinguishability.
+- Short passwords can fail enrollment when the generator cannot find enough candidates of the same shape at the required edit distance. Choose a longer password and try again. Measure detection and typo rates in the deployment environment.
+
+Ari Juels and Ronald L. Rivest's 2013 paper covers the separate checker, similar-looking honeywords, typos, and attacker knowledge. [Honeywords paper](https://people.csail.mit.edu/rivest/pubs/JR13.pdf)
