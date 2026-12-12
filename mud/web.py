@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 
 from .honeytoken import HoneytokenStore
 from .honeytoken_web import MAX_VISITORS, _RateLimiter, create_router as honeytoken_routes, visitor_address
-from .simulator import detection_probability
+from .detection import detection_probability
 from .storage import CONFIGS, RESULTS, read_json
 
 

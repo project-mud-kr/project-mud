@@ -1,5 +1,6 @@
 import numpy as np
 
+from .detection import detection_probability
 from .storage import CONFIGS, read_json, write_json
 
 
@@ -7,10 +8,6 @@ CLASSIFIER_PARAMETERS = ('Cc', 'TPR', 'FPR')
 DETECTION_PARAMETERS = ('m', 'u', 'd', 'L')
 PARAMETERS = ('N', 'p0', 'V', 'Cv', 'Cf', *CLASSIFIER_PARAMETERS, 'X', 'Cx', *DETECTION_PARAMETERS)
 DISCLAIMER = '모든 금액은 가상 단위이며 실제 시장가격과 관계가 없습니다.'
-
-
-def detection_probability(m, u, d):
-    return 1 - (1 - d) ** (m * u)
 
 
 def _detected_value(V, m, u, d, L):

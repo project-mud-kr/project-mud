@@ -28,3 +28,15 @@ def test_installation_creates_a_trusted_checkout_and_virtualenv():
     assert 'root_dir "$APP" && root_dir "$APP/.git"' in install
     assert 'git clone --depth 1 "$REPO" "$stage/app"' in install
     assert 'root_dir "$APP/.venv"' in install
+
+
+def test_public_dashboard_imports_without_heavy_packages():
+    # 작은 서버에는 fastapi·uvicorn·jinja2만 설치한다. 공개 화면이 다른 묶음을 요구하면 서버가 뜨지 않는다.
+    import subprocess
+    import sys
+    code = (
+        'import sys\n'
+        'for name in ("numpy", "polars", "sklearn"): sys.modules[name] = None\n'
+        'import mud.web'
+    )
+    assert subprocess.run([sys.executable, '-c', code]).returncode == 0
