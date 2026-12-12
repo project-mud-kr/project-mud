@@ -1,0 +1,21 @@
+{
+  "name": "plant_sensors",
+  "note": "모든 값과 이름은 지어냈으며 실제 회사·설비·공정 조건과 관계없습니다. 일반적인 단위와 범위로 만든 시험 자료입니다.",
+  "rows_default": 10000,
+  "decoy_digits": {
+    "temperature_c": 3,
+    "pressure_bar": 3,
+    "flow_l_min": 3
+  },
+  "columns": [
+    {"name": "reading_id", "type": "id", "prefix": "READING-A", "description": "계측 번호", "description_en": "Reading ID"},
+    {"name": "sensor_id", "type": "category", "values": {"SENSOR-A01": 1, "SENSOR-A02": 1, "SENSOR-A03": 1}, "description": "센서 번호", "description_en": "Sensor ID"},
+    {"name": "timestamp", "type": "timestamp", "start": "2025-01-01T00:00:00Z", "interval_seconds": 10, "jitter_seconds": 1, "description": "기록 시각 (UTC)", "description_en": "Recorded time (UTC)"},
+    {"name": "temperature_c", "type": "drift", "start": 51, "rate": 0.00001, "noise_std": 0.6, "min": 35, "max": 75, "decimals": 4, "unit": "°C", "description": "설비 온도", "description_en": "Equipment temperature"},
+    {"name": "pressure_bar", "type": "drift", "start": 3.2, "rate": -0.0000005, "noise_std": 0.06, "min": 2, "max": 4.5, "decimals": 5, "unit": "bar", "description": "설비 압력", "description_en": "Equipment pressure"},
+    {"name": "flow_l_min", "type": "drift", "start": 22, "rate": 0.000005, "noise_std": 0.3, "min": 13, "max": 33, "decimals": 4, "unit": "L/min", "description": "액체 유량", "description_en": "Liquid flow"},
+    {"name": "vibration_mm_s", "type": "drift", "start": 1.1, "rate": 0.0000003, "noise_std": 0.04, "min": 0.4, "max": 2.5, "decimals": 3, "unit": "mm/s", "description": "진동 속도", "description_en": "Vibration velocity"},
+    {"name": "current_a", "type": "drift", "start": 8.5, "rate": 0.000001, "noise_std": 0.12, "min": 5, "max": 13, "decimals": 3, "unit": "A", "description": "전류", "description_en": "Electric current"},
+    {"name": "state", "type": "category", "values": {"normal": 97, "inspection": 2, "standby": 1}, "description": "설비 상태", "description_en": "Equipment state"}
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "name": "semiconductor_etch",
+  "note": "모든 값과 이름은 지어냈으며 실제 회사·설비·공정 조건과 관계없습니다. 일반적인 단위와 범위로 만든 시험 자료입니다.",
+  "rows_default": 10000,
+  "decoy_digits": {
+    "pressure_mtorr": 3,
+    "rf_power_w": 3,
+    "gas_b_sccm": 3
+  },
+  "columns": [
+    {"name": "lot_id", "type": "category", "values": {"LOT-A01": 3, "LOT-A02": 2, "LOT-A03": 1}, "description": "생산 묶음", "description_en": "Production lot"},
+    {"name": "wafer_id", "type": "id", "prefix": "WAFER-A", "description": "웨이퍼 번호", "description_en": "Wafer ID"},
+    {"name": "tool_id", "type": "category", "values": {"TOOL-A01": 3, "TOOL-A02": 2}, "description": "장비 번호", "description_en": "Tool ID"},
+    {"name": "chamber", "type": "category", "values": {"CHAMBER-A01": 2, "CHAMBER-A02": 1}, "description": "처리실 번호", "description_en": "Chamber ID"},
+    {"name": "recipe", "type": "category", "values": {"RECIPE-A01": 3, "RECIPE-A02": 2}, "description": "조건 묶음", "description_en": "Recipe"},
+    {"name": "timestamp", "type": "timestamp", "start": "2025-01-01T00:00:00Z", "interval_seconds": 90, "jitter_seconds": 8, "description": "기록 시각 (UTC)", "description_en": "Recorded time (UTC)"},
+    {
+      "name": "pressure_mtorr",
+      "description": "처리실 압력", "description_en": "Chamber pressure",
+      "type": "by_category",
+      "source": "recipe",
+      "distribution": "normal",
+      "cases": {
+        "RECIPE-A01": {"mean": 24, "std": 3, "min": 14, "max": 36},
+        "RECIPE-A02": {"mean": 42, "std": 4, "min": 29, "max": 58}
+      },
+      "min": 14,
+      "max": 58,
+      "decimals": 4,
+      "unit": "mTorr"
+    },
+    {"name": "rf_power_w", "type": "normal", "mean": 300, "std": 38, "min": 150, "max": 450, "decimals": 4, "unit": "W", "description": "고주파 전력", "description_en": "RF power"},
+    {"name": "gas_a_sccm", "type": "normal", "mean": 40, "std": 5, "min": 20, "max": 65, "decimals": 2, "unit": "sccm", "description": "가스 A 유량", "description_en": "Gas A flow"},
+    {"name": "gas_b_sccm", "type": "lognormal", "mean": 3.2, "std": 0.16, "min": 12, "max": 45, "decimals": 4, "unit": "sccm", "description": "가스 B 유량", "description_en": "Gas B flow"},
+    {"name": "temperature_c", "type": "normal", "mean": 50, "std": 4, "min": 32, "max": 68, "decimals": 2, "unit": "°C", "description": "공정 온도", "description_en": "Process temperature"},
+    {"name": "duration_s", "type": "uniform", "min": 35, "max": 75, "decimals": 2, "unit": "s", "description": "처리 시간", "description_en": "Process duration"},
+    {
+      "name": "etch_rate_nm_min",
+      "description": "식각 속도", "description_en": "Etch rate",
+      "type": "linear",
+      "weights": {"rf_power_w": 0.43, "pressure_mtorr": -0.65},
+      "intercept": 72,
+      "noise_std": 3,
+      "min": 60,
+      "max": 270,
+      "decimals": 2,
+      "unit": "nm/min"
+    },
+    {"name": "uniformity_pct", "type": "normal", "mean": 96, "std": 0.8, "min": 91, "max": 100, "decimals": 2, "unit": "%", "description": "식각 균일도", "description_en": "Etch uniformity"}
+  ]
+}

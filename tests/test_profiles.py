@@ -13,7 +13,7 @@ from mud.storage import CONFIGS, read_json
 PROFILES = CONFIGS / "profiles"
 
 
-@pytest.mark.parametrize("filename", ["semiconductor_etch.json", "plant_sensors.json"])
+@pytest.mark.parametrize("filename", ["semiconductor_etch.json", "plant_sensors.json", "battery_cell.json"])
 def test_seed_ranges_and_precision(filename):
     path = PROFILES / filename
     specs = read_json(path)["columns"]
@@ -136,8 +136,9 @@ def test_decoy_digits_ignore_sign():
         Profile(spec)
 
 
-def test_cli_formats_and_key(monkeypatch, capsys, workdir):
-    profile = ["--profile", str(PROFILES / "plant_sensors.json")]
+@pytest.mark.parametrize("filename", ["plant_sensors.json", "battery_cell.json"])
+def test_cli_formats_and_key(filename, monkeypatch, capsys, workdir):
+    profile = ["--profile", str(PROFILES / filename)]
     args = [
         "generate", *profile, "--out", str(workdir), "--rows", "10", "--decoys", "2", "--placement", "demo"
     ]

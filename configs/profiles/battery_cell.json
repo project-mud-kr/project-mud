@@ -1,0 +1,45 @@
+{
+  "name": "battery_cell",
+  "note": "모든 값과 이름은 지어냈으며 실제 회사·설비·공정 조건과 관계없습니다. 일반적인 단위와 범위로 만든 시험 자료입니다.",
+  "rows_default": 10000,
+  "decoy_digits": {
+    "coating_thickness_um": 3,
+    "charge_capacity_ah": 3,
+    "internal_resistance_mohm": 3
+  },
+  "columns": [
+    {"name": "cell_id", "type": "id", "prefix": "CELL-A", "description": "셀 번호", "description_en": "Cell ID"},
+    {"name": "lot_id", "type": "category", "values": {"LOT-A01": 3, "LOT-A02": 2, "LOT-A03": 1}, "description": "생산 묶음", "description_en": "Production lot"},
+    {"name": "timestamp", "type": "timestamp", "start": "2025-01-01T00:00:00Z", "interval_seconds": 60, "jitter_seconds": 3, "description": "기록 시각 (UTC)", "description_en": "Recorded time (UTC)"},
+    {"name": "coating_thickness_um", "type": "normal", "mean": 95, "std": 8, "min": 50, "max": 150, "decimals": 4, "unit": "µm", "description": "전극 코팅 두께", "description_en": "Electrode coating thickness"},
+    {
+      "name": "coating_loading_mg_cm2",
+      "type": "linear",
+      "weights": {"coating_thickness_um": 0.18},
+      "intercept": 0,
+      "noise_std": 0.7,
+      "min": 5,
+      "max": 30,
+      "decimals": 2,
+      "unit": "mg/cm²",
+      "description": "전극 면적당 코팅 무게",
+      "description_en": "Coating mass per electrode area"
+    },
+    {"name": "drying_temperature_c", "type": "normal", "mean": 90, "std": 7, "min": 60, "max": 120, "decimals": 2, "unit": "°C", "description": "건조 온도", "description_en": "Drying temperature"},
+    {"name": "line_speed_m_min", "type": "uniform", "min": 5, "max": 25, "decimals": 2, "unit": "m/min", "description": "코팅 라인 속도", "description_en": "Coating line speed"},
+    {"name": "charge_capacity_ah", "type": "normal", "mean": 3, "std": 0.15, "min": 2, "max": 4, "decimals": 4, "unit": "Ah", "description": "화성 충전 용량", "description_en": "Formation charge capacity"},
+    {
+      "name": "discharge_capacity_ah",
+      "type": "linear",
+      "weights": {"charge_capacity_ah": 0.9},
+      "noise_std": 0.03,
+      "min": 1.7,
+      "max": 3.7,
+      "decimals": 4,
+      "unit": "Ah",
+      "description": "화성 방전 용량",
+      "description_en": "Formation discharge capacity"
+    },
+    {"name": "internal_resistance_mohm", "type": "lognormal", "mean": 3.2, "std": 0.2, "min": 10, "max": 60, "decimals": 4, "unit": "mΩ", "description": "셀 내부 저항", "description_en": "Cell internal resistance"}
+  ]
+}

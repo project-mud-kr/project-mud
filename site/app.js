@@ -154,14 +154,176 @@ function csvValue(value) {
   return /[",\r\n]/.test(value) ? '"' + value.replaceAll('"', '""') + '"' : value;
 }
 
-export function recordsCsv(rows) {
-  const lines = [COLUMNS.join(','), ...rows.map(row => row.map(csvValue).join(','))];
+export function recordsCsv(rows, profile) {
+  const names = profile ? profile.columns.map(column => column.name) : COLUMNS;
+  const lines = [names.map(csvValue).join(','), ...rows.map(row => row.map((value, index) =>
+    typeof value === 'number' ? value.toFixed(profile.columns[index].decimals) : csvValue(value)
+  ).join(','))];
   return new Blob(['\uFEFF', lines.join('\r\n'), '\r\n'], {type: 'text/csv;charset=utf-8'});
 }
 
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 const sha256 = value => crypto.subtle.digest('SHA-256', encoder.encode(value));
 const hashHex = async value => hex(await sha256(value));
+
+const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+const mod = (value, modulus) => ((value % modulus) + modulus) % modulus;
+
+function roundEven(value) {
+  const floor = Math.floor(value);
+  return value - floor === 0.5 && floor % 2 === 0 ? floor : Math.round(value);
+}
+
+function numericBounds(spec, scale) {
+  let low = Math.ceil(spec.min * scale);
+  let high = Math.floor(spec.max * scale);
+  if ((low - 1) / scale >= spec.min) low--;
+  if (low / scale < spec.min) low++;
+  if ((high + 1) / scale <= spec.max) high++;
+  if (high / scale > spec.max) high--;
+  return [low, high];
+}
+
+function nearestSuffix(ticks, suffix, modulus, low, high) {
+  // 끝자리는 부호를 빼고 비교한다. 범위가 0을 가로지르면 양쪽에서 가장 가까운 값을 찾는다.
+  function candidate(value, min, max) {
+    const first = min + mod(suffix - min, modulus);
+    const last = max - mod(max - suffix, modulus);
+    const half = modulus / 2;
+    return first > last ? undefined
+      : clamp(value + mod(suffix - value + half, modulus) - half, first, last);
+  }
+  if (low >= 0) return candidate(ticks, low, high);
+  if (high <= 0) return -candidate(-ticks, -high, -low);
+  const positive = candidate(ticks, 0, high);
+  const negative = candidate(-ticks, 0, -low);
+  return positive !== undefined && (negative === undefined || Math.abs(positive - ticks) <= Math.abs(negative + ticks))
+    ? positive : -negative;
+}
+
+export function makeProfileGenerator(profile, random = Math.random) {
+  function gaussian(mean, std) {
+    if (!std) return mean;
+    // 두 개의 균등 난수로 정규분포의 값을 하나 만든다.
+    return mean + std * Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+  }
+
+  function numeric(spec, type, digits) {
+    const scale = 10 ** spec.decimals;
+    const [low, high] = numericBounds(spec, scale);
+    const weights = Object.entries(spec.weights ?? {});
+    return (sequence, values, suffix) => {
+      let value;
+      switch (type) {
+        case 'uniform':
+          value = (low + random() * (high - low)) / scale;
+          break;
+        case 'normal':
+          value = gaussian(spec.mean, spec.std);
+          break;
+        case 'lognormal':
+          value = Math.exp(clamp(gaussian(spec.mean, spec.std), -745, 700));
+          break;
+        case 'linear':
+          value = gaussian(spec.intercept ?? 0, spec.noise_std);
+          for (const [name, weight] of weights) value += values[name] * weight;
+          break;
+        case 'drift':
+          value = spec.start + (sequence - 1) * spec.rate + gaussian(0, spec.noise_std);
+          break;
+        default:
+          throw new Error('profilesError');
+      }
+      let ticks = roundEven(clamp(value, low / scale, high / scale) * scale);
+      if (suffix !== undefined) ticks = nearestSuffix(ticks, suffix, 10 ** digits, low, high);
+      return ticks / scale;
+    };
+  }
+
+  const generators = profile.columns.map(spec => {
+    const digits = profile.decoy_digits[spec.name];
+    switch (spec.type) {
+      case 'id':
+        return sequence => spec.prefix + decimal(sequence, 8);
+      case 'timestamp': {
+        let start = spec.start.replace(',', '.');
+        if (!/(?:Z|[T ].*[+-]\d{2}(?::?\d{2})?)$/i.test(start)) start += 'Z';
+        const fraction = (/\.(\d+)/.exec(start)?.[1] ?? '').padEnd(6, '0');
+        const origin = Date.parse(start) * 1000 + Number(fraction.slice(3, 6));
+        return sequence => {
+          const jitter = spec.jitter_seconds ?? 0;
+          const time = origin + roundEven(((sequence - 1) * spec.interval_seconds + (2 * random() - 1) * jitter) * 1e6);
+          const iso = new Date(Math.floor(time / 1000)).toISOString();
+          return iso.slice(0, -1) + decimal(mod(time, 1000), 3) + 'Z';
+        };
+      }
+      case 'category': {
+        const draw = weighted(spec.values);
+        return () => draw(random);
+      }
+      case 'by_category': {
+        const cases = Object.entries(spec.cases).map(([name, params]) =>
+          [name, numeric({...spec, ...params}, spec.distribution, digits)]);
+        const draw = new Map(cases);
+        return (sequence, values, suffix) => draw.get(values[spec.source])(sequence, values, suffix);
+      }
+      default:
+        return numeric(spec, spec.type, digits);
+    }
+  });
+
+  return (sequence, suffixes) => {
+    const values = Object.create(null);
+    return profile.columns.map(({name}, index) => {
+      const value = generators[index](sequence, values, suffixes?.get(name));
+      values[name] = value;
+      return value;
+    });
+  };
+}
+
+export function generateProfileRows(makeRow, count, start = 1) {
+  if (!Number.isInteger(count) || count < 1 || count > MAX_ROWS) throw new Error('invalidRows');
+  return Array.from({length: count}, (_, index) => makeRow(start + index));
+}
+
+export async function plantProfileDecoys(rows, profile, makeRow, count, location) {
+  location = location.trim();
+  if (!location || location.length > 120) throw new Error('invalidLocation');
+  if (!Number.isInteger(count) || count < 1 || count > rows.length) throw new Error('invalidDecoys');
+
+  const key = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const hmacKey = await crypto.subtle.importKey('raw', encoder.encode(key),
+    {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  const fields = profile.columns.flatMap(({name}) =>
+    Object.hasOwn(profile.decoy_digits, name) ? [[name, BigInt(10 ** profile.decoy_digits[name])]] : []);
+  const combinations = fields.reduce((product, [, modulus]) => product * modulus, 1n);
+  const cutoff = (1n << 256n) / combinations * combinations;
+  // 명령 도구와 같은 JSON 구분자와 순번을 써야 내려받은 CSV를 대조할 수 있다.
+  const prefix = '[' + ['profile-mark', profile.name, location].map(value => JSON.stringify(value)).join(', ') + ']\0';
+  const anchor = profile.columns.findIndex(column => column.type === 'id');
+  const positions = rows.map((_, index) => index);
+  const planted = rows.slice();
+  for (let index = 0; index < count; index++) {
+    const [position] = positions.splice(integer(positions.length), 1);
+    const sequence = Number(rows[position][anchor].slice(profile.columns[anchor].prefix.length));
+    let message = prefix + sequence;
+    let code;
+    do {
+      code = BigInt('0x' + hex(await crypto.subtle.sign('HMAC', hmacKey, encoder.encode(message))));
+      message += '\0';
+    } while (code >= cutoff);
+    code %= combinations;
+    const suffixes = new Map();
+    for (let field = fields.length - 1; field >= 0; field--) {
+      const [name, modulus] = fields[field];
+      suffixes.set(name, Number(code % modulus));
+      code /= modulus;
+    }
+    planted[position] = makeRow(sequence, suffixes);
+  }
+  return {rows: planted, ledger: {key, location, profile: profile.name}};
+}
 
 // 공개 상수와 세 칸을 JSON 배열로 묶고 UTF-8로 해시한다.
 // SHA-256의 앞 4바이트를 큰 자리부터 읽고, 1000으로 나눈 나머지를 쓴다.
@@ -355,6 +517,7 @@ const messages = {
     (matched, total) => matched + ' of ' + total + ' rows match. The source is undetermined because chance agreement cannot be ruled out.',
   ],
   tablesError: ['분포표를 읽을 수 없습니다. 잠시 후 다시 시도하세요.', 'Could not load the tables. Try again shortly.'],
+  profilesError: ['분야 설정을 읽을 수 없습니다. 다시 시도하세요.', 'Could not load the field settings. Try again.'],
   invalidRows: ['건수는 1~1,000 사이의 정수로 입력하세요.', 'Enter a whole number from 1 to 1,000.'],
   invalidLocation: ['보관 위치 이름을 입력하세요.', 'Enter a storage location name.'],
   invalidDecoys: ['샘플보다 미끼가 많습니다.', 'There are more decoys than sample rows.'],
@@ -389,17 +552,23 @@ function startPage() {
   const element = id => document.getElementById(id);
   const language = element('language');
   const consent = element('consent');
+  const field = element('sample-field');
   const sampleBody = element('sample-body');
   const originFile = element('origin-file');
   const ledgerFile = element('ledger-file');
   const csvFile = element('csv-file');
   const translated = Array.from(document.querySelectorAll('[data-en]'), node => [node, node.textContent]);
+  const personalOnly = document.querySelectorAll('[data-personal]');
+  const profileOnly = document.querySelectorAll('[data-profile]');
+  const generators = new Map();
   const statuses = new Map();
   let english = false;
+  let profile;
   let makeRow;
   let baseRows = [];
   let planted;
   let busy = false;
+  const personal = () => field.value === 'personal';
 
   function setStatus(section, key, ...args) {
     statuses.set(section, [key, ...args]);
@@ -418,16 +587,41 @@ function startPage() {
     language.textContent = english ? '한국어' : 'English';
     for (const [node, korean] of translated) node.textContent = english ? node.dataset.en : korean;
     for (const [section, status] of statuses) setStatus(section, ...status);
+    renderProfileColumns();
   });
 
   function updateControls() {
+    field.disabled = busy;
     element('sample-button').disabled = busy;
     element('download-button').disabled = busy || !baseRows.length || !consent.checked;
     element('plant-button').disabled = busy || !baseRows.length;
     element('answer-button').disabled = busy || !planted;
     element('decoy-csv').disabled = element('ledger').disabled = busy || !planted || !consent.checked;
-    element('compare-button').disabled = busy;
-    originFile.disabled = ledgerFile.disabled = csvFile.disabled = busy;
+    element('compare-button').disabled = busy || !personal();
+    originFile.disabled = ledgerFile.disabled = csvFile.disabled = busy || !personal();
+  }
+
+  function renderProfileColumns() {
+    const header = element('profile-columns');
+    header.replaceChildren();
+    if (!profile) return;
+    const row = document.createElement('th');
+    row.scope = 'col';
+    row.textContent = english ? 'Row' : '행';
+    header.append(row);
+    for (const {name, unit, description, description_en} of profile.columns) {
+      const cell = document.createElement('th');
+      cell.scope = 'col';
+      cell.textContent = unit ? `${name} (${unit})` : name;
+      const label = english ? description_en ?? description : description;
+      if (label) {
+        const detail = document.createElement('span');
+        detail.className = 'column-description';
+        detail.textContent = label;
+        cell.append(detail);
+      }
+      header.append(cell);
+    }
   }
 
   function renderSample(rows) {
@@ -440,8 +634,9 @@ function startPage() {
       // 화면에는 전화 가운데 자리와 이메일 아이디 일부를 가린다. 우연히 실제 번호·주소와 같을 수 있어서다.
       row.forEach((value, column) => {
         const cell = document.createElement('td');
-        if (COLUMNS[column] === 'phone') value = value.replace(/-\d+-/, '-****-');
-        if (COLUMNS[column] === 'email') value = value.replace(/^(.{0,3})[^@]*/, '$1***');
+        if (personal() && column === PHONE) value = value.replace(/-\d+-/, '-****-');
+        if (personal() && column === EMAIL) value = value.replace(/^(.{0,3})[^@]*/, '$1***');
+        if (typeof value === 'number') value = value.toFixed(profile.columns[column].decimals);
         cell.textContent = value;
         tr.append(cell);
       });
@@ -450,13 +645,13 @@ function startPage() {
     setStatus('answer', '');
   }
 
-  async function run(section, waiting, work) {
+  async function run(section, waiting, work, needsCrypto = true) {
     if (busy) return;
     busy = true;
     updateControls();
     setStatus(section, waiting);
     try {
-      if (!globalThis.crypto?.subtle) throw new Error('cryptoError');
+      if (needsCrypto && !globalThis.crypto?.subtle) throw new Error('cryptoError');
       await work();
     } catch (error) {
       const key = Object.hasOwn(messages, error.message) ? error.message : 'unexpected';
@@ -467,35 +662,53 @@ function startPage() {
     }
   }
 
-  function submit(section, waiting, work) {
+  function submit(section, waiting, work, needsCrypto = () => true) {
     element(section).addEventListener('submit', event => {
       event.preventDefault();
-      void run(section, waiting, work);
+      void run(section, waiting, work, needsCrypto());
     });
   }
 
   function newSample() {
     return run('sample', 'preparing', async () => {
-      if (!makeRow) {
+      const selected = field.value;
+      if (!generators.has(selected)) {
         try {
-          const response = await fetch('./tables.json');
+          const url = personal() ? './tables.json' : `./profiles/${encodeURIComponent(selected)}.json`;
+          const response = await fetch(url, {mode: 'same-origin', redirect: 'error'});
           if (!response.ok) throw new Error();
-          makeRow = makeGenerator(await response.json());
+          const settings = await response.json();
+          generators.set(selected, personal() ? {makeRow: makeGenerator(settings)}
+            : {profile: settings, makeRow: makeProfileGenerator(settings)});
         } catch {
-          throw new Error('tablesError');
+          throw new Error(personal() ? 'tablesError' : 'profilesError');
         }
       }
-      baseRows = await generateRows(makeRow, SAMPLE_ROWS);
+      ({makeRow, profile} = generators.get(selected));
+      baseRows = profile ? generateProfileRows(makeRow, SAMPLE_ROWS) : await generateRows(makeRow, SAMPLE_ROWS);
       planted = undefined;
+      renderProfileColumns();
       renderSample(baseRows);
       setStatus('sample', '');
       setStatus('download', '');
       setStatus('plant', '');
-    });
+    }, personal());
   }
 
   element('sample-button').addEventListener('click', newSample);
+  field.addEventListener('change', () => {
+    for (const node of personalOnly) node.hidden = !personal();
+    for (const node of profileOnly) node.hidden = personal();
+    baseRows = [];
+    profile = planted = undefined;
+    renderProfileColumns();
+    renderSample(baseRows);
+    setStatus('download', '');
+    setStatus('plant', '');
+    void newSample();
+  });
   consent.addEventListener('change', updateControls);
+  const fileStem = () => 'mud-' + (profile?.name ?? 'records');
   submit('download', 'downloading', async () => {
     if (!consent.checked || !baseRows.length) {
       setStatus('download', '');
@@ -504,17 +717,21 @@ function startPage() {
     const count = element('rows').valueAsNumber;
     if (!Number.isInteger(count) || count < 1 || count > MAX_ROWS) throw new Error('invalidRows');
     const rows = baseRows.slice(0, count);
-    if (count > rows.length) rows.push(...await generateRows(makeRow, count - rows.length));
+    const extra = count - rows.length;
+    if (extra > 0) rows.push(...(profile ? generateProfileRows(makeRow, extra, rows.length + 1)
+      : await generateRows(makeRow, extra)));
     if (consent.checked) {
-      saveFile(recordsCsv(rows), 'mud-records.csv');
+      saveFile(recordsCsv(rows, profile), fileStem() + '.csv');
       setStatus('download', 'downloaded');
     } else {
       setStatus('download', '');
     }
-  });
+  }, personal);
 
   submit('plant', 'planting', async () => {
-    planted = await plantDecoys(baseRows, makeRow, DECOY_COUNT, element('location').value);
+    const location = element('location').value;
+    planted = profile ? await plantProfileDecoys(baseRows, profile, makeRow, DECOY_COUNT, location)
+      : await plantDecoys(baseRows, makeRow, DECOY_COUNT, location);
     renderSample(planted.rows);
     setStatus('plant', 'planted');
   });
@@ -530,16 +747,17 @@ function startPage() {
   });
 
   element('decoy-csv').addEventListener('click', () => {
-    if (consent.checked && planted) saveFile(recordsCsv(planted.rows), 'mud-records-with-decoys.csv');
+    if (consent.checked && planted) saveFile(recordsCsv(planted.rows, profile), fileStem() + '-with-decoys.csv');
   });
   element('ledger').addEventListener('click', () => {
     if (consent.checked && planted) {
       const blob = new Blob([JSON.stringify(planted.ledger, null, 2) + '\n'], {type: 'application/json'});
-      saveFile(blob, 'mud-decoy-ledger.json');
+      saveFile(blob, profile ? fileStem() + '-decoy-ledger.json' : 'mud-decoy-ledger.json');
     }
   });
 
   submit('compare', 'comparing', async () => {
+    if (!personal()) return;
     const [ledger, csv] = await Promise.all([readFile(ledgerFile.files[0]), readFile(csvFile.files[0])]);
     const result = await compareCsv(ledger, csv);
     setStatus('compare', 'compared', result.location, result.matched, result.total);
@@ -549,6 +767,7 @@ function startPage() {
   }
 
   originFile.addEventListener('change', () => {
+    if (!personal()) return;
     const file = originFile.files[0];
     if (!file) {
       setStatus('origin', '');
