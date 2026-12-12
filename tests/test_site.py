@@ -145,6 +145,82 @@ assert.equal((await demo.open(1)).length, 10);
     subprocess.run([node, '--input-type=module', '-e', script], cwd=ROOT, check=True, timeout=30)
 
 
+def test_vault_demo_sections_and_translations():
+    html = (SITE / 'index.html').read_text(encoding='utf-8')
+    page = Page()
+    page.feed(html)
+    ids = {attrs['id']: (tag, attrs) for tag, attrs in page.tags if 'id' in attrs}
+    assert list(ids).index('keymix-body') < list(ids).index('vault-heading') < list(ids).index('origin-heading')
+    for name in ('heading', 'intro', 'next', 'ten', 'operator', 'reset', 'result-heading', 'limits', 'use'):
+        assert ids[f'vault-{name}'][1]['data-en']
+    for name in ('next', 'ten', 'operator', 'reset'):
+        tag, attrs = ids[f'vault-{name}']
+        assert tag == attrs['type'] == 'button'
+    assert ids['vault-operator'][1]['aria-pressed'] == 'false'
+    assert ids['vault-table'][1]['aria-live'] == 'polite'
+    assert ids['vault-body'][0] == 'tbody'
+    for name in ('operator-status', 'result-heading'):
+        assert 'hidden' in ids[f'vault-{name}'][1]
+    for text in ('침입자가 되어 보기', '다음 고객 조회', '10건 연달아 조회', '운영자 화면 보기', '처음부터 다시'):
+        assert text in html
+    script = (SITE / 'app.js').read_text(encoding='utf-8')
+    assert "vaultReal: ['진짜', 'Real']" in script
+    assert "vaultSynthetic: ['가짜(속임)', 'Fake (deception)']" in script
+    assert "vaultMissing: ['없음', 'Not found']" in script
+    for text in ('아직 경보가 울리지 않았습니다.', '내준 가짜', '얻은 진짜',
+                 'No alarm yet.', 'Alarm on lookup', 'Fake records returned', 'Real records obtained'):
+        assert text in script
+
+
+def test_vault_demo_lookup_rules():
+    node = which('node')
+    if node is None:
+        pytest.skip('Node.js가 없어 금고 체험의 조회 규칙을 확인할 수 없습니다.')
+    script = r"""
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+globalThis.fetch = () => { throw new Error('금고 체험은 네트워크를 사용하지 않습니다.'); };
+const code = readFileSync('site/app.js').toString('base64');
+const {makeVaultDemo, lookupVault} = await import('data:text/javascript;base64,' + code);
+const tables = JSON.parse(readFileSync('site/tables.json', 'utf8'));
+const demo = makeVaultDemo(tables, 123);
+const real = demo.records.flatMap(({genuine}, index) => genuine ? [index + 1] : []);
+const bait = demo.records.findIndex(({genuine}) => !genuine) + 1;
+assert.equal(demo.records.length, 60);
+assert.equal(real.length, 20);
+
+let alarmAt = 0;
+for (const [count, number] of real.slice(0, 10).entries()) {
+  const result = lookupVault(demo, number, count, alarmAt);
+  assert.equal(result.kind, 'vaultReal');
+  assert.deepEqual(result.row, demo.records[number - 1].row);
+  assert.equal(result.alarmAt, 0);
+}
+assert.deepEqual(lookupVault(demo, real[10], 10, 0), {
+  number: real[10], alarmAt: 11, kind: 'vaultMissing',
+});
+assert.equal(lookupVault(demo, real[10], 11, 11).kind, 'vaultSynthetic');
+
+const missing = lookupVault(demo, bait, 0, 0);
+assert.deepEqual(missing, {number: bait, alarmAt: 1, kind: 'vaultMissing'});
+alarmAt = missing.alarmAt;
+const existingEnds = new Set(demo.records.map(({row}) => row[2].slice(-4)));
+for (const [index, {row: original}] of demo.records.entries()) {
+  const number = index + 1;
+  const result = lookupVault(demo, number, number, alarmAt);
+  assert.equal(result.kind, 'vaultSynthetic');
+  assert.equal(result.alarmAt, 1);
+  assert.equal(result.row.length, 3);
+  assert.notDeepEqual(result.row, original);
+  assert.ok(!existingEnds.has(result.row[2].slice(-4)));
+  assert.deepEqual(result, lookupVault(demo, number, number + 60, alarmAt));
+}
+"""
+    result = subprocess.run([node, '--input-type=module', '-'], cwd=ROOT, input=script,
+                            capture_output=True, encoding='utf-8', timeout=30)
+    assert result.returncode == 0, result.stderr
+
+
 def test_browser_samples_and_cli_decoy_compatibility():
     node = which('node')
     if node is None:

@@ -1,6 +1,7 @@
 const MAX_ROWS = 1000;
 const SAMPLE_ROWS = 20;
 const DECOY_COUNT = 3;
+const VAULT_RATE_LIMIT = 10;
 const HASH_BATCH = 256;
 const MUD_WEB_MARK = 'MUD_WEB_MARK';
 const COLUMNS = ['name', 'gender', 'birth_date', 'phone', 'email', 'sido', 'sigungu',
@@ -15,6 +16,10 @@ const encoder = new TextEncoder();
 const decimal = (number, width) => String(number).padStart(width, '0');
 const integer = (size, random = Math.random) => Math.floor(random() * size);
 const pick = (values, random) => values[integer(values.length, random)];
+const phoneStart = random => 2000 + integer(8000, random);
+const phoneEnd = random => decimal(integer(10000, random), 4);
+const formatPhone = (start, end) => `010-${start}-${end}`;
+const maskPhone = phone => phone.replace(/-\d+-/, '-****-');
 
 function weighted(table, transform = value => value) {
   let total = 0;
@@ -57,12 +62,23 @@ function dubeolsik(word) {
   }).join('');
 }
 
-export function makeGenerator(tables) {
+function makeCustomerFields(tables) {
   const surname = weighted(tables.surnames);
   const first = weighted(tables.first_syllables);
   const last = weighted(tables.last_syllables);
-  const gender = weighted(tables.genders);
   const region = weighted(tables.sido);
+  return {
+    nameParts: random => [surname(random), first(random), last(random)],
+    area: random => {
+      const sido = region(random);
+      return [sido, pick(tables.sigungu[sido], random)];
+    },
+  };
+}
+
+export function makeGenerator(tables) {
+  const {nameParts, area} = makeCustomerFields(tables);
+  const gender = weighted(tables.genders);
   const domain = weighted(tables.email_domains);
   const birth = birthPicker(tables.as_of, tables.age_bands);
   const passwordPattern = weighted(tables.password_patterns);
@@ -117,9 +133,7 @@ export function makeGenerator(tables) {
         return value / 65536;
       };
     }
-    const family = surname(random);
-    const givenFirst = first(random);
-    const givenLast = last(random);
+    const [family, givenFirst, givenLast] = nameParts(random);
     const familyLatin = tables.surname_romanization[family];
     const givenLatin = tables.given_romanization[givenFirst] + tables.given_romanization[givenLast];
     const birthday = birth(random);
@@ -129,18 +143,17 @@ export function makeGenerator(tables) {
     const stem = pick([familyLatin + '.' + givenLatin, givenLatin + '_' + familyLatin,
       familyLatin + givenLatin], random);
     const suffix = pick([year.slice(2), year, '.' + mmdd, decimal(integer(1000, random), 3), ''], random);
-    const phoneEnd = decimal(integer(10000, random), 4);
+    const end = phoneEnd(random);
     const email = stem + suffix + '@' + domain();
-    const phone = '010-' + (2000 + integer(8000)) + '-' + phoneEnd;
+    const phone = formatPhone(phoneStart(), end);
     const sex = gender();
-    const sido = region();
-    const sigungu = pick(tables.sigungu[sido]);
+    const [sido, sigungu] = area();
     const masked = yymmdd + '-' + ((Number(year) < 2000 ? 1 : 3) + Number(sex === '여')) + '******';
     const account = accountWidths().map(width => decimal(integer(10 ** width), width)).join('-');
     const name = family + givenFirst + givenLast;
     const mark = await accountMark(name, birthday, phone);
     return [name, sex, birthday, phone, email, sido, sigungu, masked, account.slice(0, -3) + mark,
-      password(stem.replace(/[._]/g, ''), year, mmdd, yymmdd, phoneEnd)];
+      password(stem.replace(/[._]/g, ''), year, mmdd, yymmdd, end)];
   };
 }
 
@@ -186,10 +199,7 @@ export async function makeKeymixDemo(makeRow) {
   const records = await Promise.all(sample.map(async (row, index) => (
     {row, tag: await keymixTag(keys[Math.floor(index / 10)], row)}
   )));
-  for (let i = records.length - 1; i > 0; i--) {
-    const j = integer(i + 1);
-    [records[i], records[j]] = [records[j], records[i]];
-  }
+  shuffle(records);
   return {
     records, answer: integer(keys.length) + 1,
     async open(index) {
@@ -197,6 +207,71 @@ export async function makeKeymixDemo(makeRow) {
       return records.flatMap(({row, tag}, i) => tags[i] === tag ? [row] : []);
     },
   };
+}
+
+function shuffle(records, random) {
+  for (let i = records.length - 1; i > 0; i--) {
+    const j = integer(i + 1, random);
+    [records[i], records[j]] = [records[j], records[i]];
+  }
+}
+
+function seededRandom(seed) {
+  let state = seed;
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+export function makeVaultDemo(tables, seed) {
+  const {nameParts, area} = makeCustomerFields(tables);
+  const random = seededRandom(seed);
+  function customer(draw, end) {
+    return [nameParts(draw).join(''), area(draw).join(' '), formatPhone(phoneStart(draw), end)];
+  }
+  const records = Array.from({length: 60}, (_, index) => ({
+    genuine: index < 20, row: customer(random, phoneEnd(random)),
+  }));
+  shuffle(records, random);
+  const usedEnds = new Set(records.map(({row}) => row[2].slice(-4)));
+  return {
+    records,
+    synthetic(number) {
+      const draw = seededRandom(seed ^ Math.imul(number, 0x9e3779b9));
+      let end;
+      // 가운데 자리를 가려도 원래 명단의 전화와 구별되도록 끝자리 중복을 피한다.
+      do {
+        end = phoneEnd(draw);
+      } while (usedEnds.has(end));
+      return customer(draw, end);
+    },
+  };
+}
+
+export function lookupVault(demo, number, count, alarmAt) {
+  if (alarmAt) return {number, alarmAt, kind: 'vaultSynthetic', row: demo.synthetic(number)};
+  const record = demo.records[number - 1];
+  if (count >= VAULT_RATE_LIMIT || !record.genuine) {
+    return {number, alarmAt: count + 1, kind: 'vaultMissing'};
+  }
+  return {number, alarmAt, kind: 'vaultReal', row: record.row};
+}
+
+function renderCustomerRow([name, area, phone], number) {
+  const tr = document.createElement('tr');
+  if (number !== undefined) {
+    const cell = document.createElement('th');
+    cell.scope = 'row';
+    cell.textContent = number;
+    tr.append(cell);
+  }
+  for (const value of [name, area, maskPhone(phone)]) {
+    const cell = document.createElement('td');
+    cell.textContent = value;
+    tr.append(cell);
+  }
+  return tr;
 }
 const hashHex = async value => hex(await sha256(value));
 
@@ -537,6 +612,17 @@ const messages = {
     key => `키 ${key}이(가) 진짜 역할을 맡았습니다. 세 명단은 모두 합성 기록입니다.`,
     key => `Key ${key} was assigned the real role. All three lists contain synthetic records.`,
   ],
+  vaultReal: ['진짜', 'Real'],
+  vaultSynthetic: ['가짜(속임)', 'Fake (deception)'],
+  vaultMissing: ['없음', 'Not found'],
+  vaultSummary: [
+    (alarm, fake, real) => `${alarm}번째 조회에서 경보가 울렸습니다. 경보 뒤 내준 가짜 ${fake}건 · 얻은 진짜 ${real}건`,
+    (alarm, fake, real) => `Alarm on lookup ${alarm}. Fake records returned after the alarm: ${fake}. Real records obtained: ${real}.`,
+  ],
+  vaultBeforeAlarm: [
+    real => `아직 경보가 울리지 않았습니다. 경보 뒤 내준 가짜 0건 · 얻은 진짜 ${real}건`,
+    real => `No alarm yet. Fake records returned after the alarm: 0. Real records obtained: ${real}.`,
+  ],
   downloading: ['CSV를 만드는 중입니다.', 'Preparing the CSV…'],
   downloaded: ['CSV 내려받기를 시작했습니다.', 'CSV download started.'],
   planting: ['미끼를 섞는 중입니다.', 'Mixing in decoys…'],
@@ -601,6 +687,10 @@ function startPage() {
   const csvFile = element('csv-file');
   const keyButtons = [1, 2, 3].map(number => element(`keymix-${number}`));
   const keyAnswer = element('keymix-answer');
+  const vaultBody = element('vault-body');
+  const vaultOperator = element('vault-operator');
+  const vaultStatus = element('vault-operator-status');
+  const vaultButtons = ['vault-next', 'vault-ten', 'vault-operator', 'vault-reset'].map(element);
   const translated = Array.from(document.querySelectorAll('[data-en]'), node => [node, node.textContent]);
   const personalOnly = document.querySelectorAll('[data-personal]');
   const profileOnly = document.querySelectorAll('[data-profile]');
@@ -613,6 +703,9 @@ function startPage() {
   let planted;
   let keyDemo;
   let openedKey;
+  let vaultDemo;
+  let vaultHistory = [];
+  let vaultAlarmAt = 0;
   let busy = false;
   const personal = () => field.value === 'personal';
 
@@ -634,6 +727,7 @@ function startPage() {
     for (const [node, korean] of translated) node.textContent = english ? node.dataset.en : korean;
     for (const [section, status] of statuses) setStatus(section, ...status);
     renderProfileColumns();
+    renderVaultHistory();
   });
 
   function updateControls() {
@@ -682,7 +776,7 @@ function startPage() {
       // 화면에는 전화 가운데 자리와 이메일 아이디 일부를 가린다. 우연히 실제 번호·주소와 같을 수 있어서다.
       row.forEach((value, column) => {
         const cell = document.createElement('td');
-        if (personal() && column === PHONE) value = value.replace(/-\d+-/, '-****-');
+        if (personal() && column === PHONE) value = maskPhone(value);
         if (personal() && column === EMAIL) value = value.replace(/^(.{0,3})[^@]*/, '$1***');
         if (typeof value === 'number') value = value.toFixed(profile.columns[column].decimals);
         cell.textContent = value;
@@ -691,6 +785,63 @@ function startPage() {
       return tr;
     }));
     setStatus('answer', '');
+  }
+
+  function vaultResultRow({number, row, kind}) {
+    const label = messages[kind][Number(english)];
+    const tr = renderCustomerRow(row ?? [label, '', ''], number);
+    if (!vaultStatus.hidden) {
+      const cell = document.createElement('td');
+      cell.textContent = label;
+      tr.append(cell);
+    }
+    return tr;
+  }
+
+  function renderVaultHistory() {
+    vaultBody.replaceChildren(...vaultHistory.map(vaultResultRow));
+  }
+
+  function updateVaultStatus() {
+    if (vaultStatus.hidden) {
+      setStatus('vault-operator', '');
+      return;
+    }
+    const real = vaultHistory.filter(result => result.kind === 'vaultReal').length;
+    if (vaultAlarmAt) {
+      setStatus('vault-operator', 'vaultSummary', vaultAlarmAt, vaultHistory.length - vaultAlarmAt, real);
+    } else {
+      setStatus('vault-operator', 'vaultBeforeAlarm', real);
+    }
+  }
+
+  function showVaultOperator(show) {
+    vaultOperator.setAttribute('aria-pressed', String(show));
+    vaultStatus.hidden = element('vault-result-heading').hidden = !show;
+    updateVaultStatus();
+    renderVaultHistory();
+  }
+
+  function resetVault() {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    vaultDemo = makeVaultDemo(generators.get('personal').tables, seed);
+    vaultHistory = [];
+    vaultAlarmAt = 0;
+    showVaultOperator(false);
+  }
+
+  function queryVault(amount) {
+    const results = document.createDocumentFragment();
+    for (let i = 0; i < amount; i++) {
+      const count = vaultHistory.length;
+      const number = count % vaultDemo.records.length + 1;
+      const result = lookupVault(vaultDemo, number, count, vaultAlarmAt);
+      vaultHistory.push(result);
+      vaultAlarmAt = result.alarmAt;
+      results.append(vaultResultRow(result));
+    }
+    vaultBody.append(results);
+    updateVaultStatus();
   }
 
   async function run(section, waiting, work, needsCrypto = true) {
@@ -726,11 +877,15 @@ function startPage() {
           const response = await fetch(url, {mode: 'same-origin', redirect: 'error'});
           if (!response.ok) throw new Error();
           const settings = await response.json();
-          generators.set(selected, personal() ? {makeRow: makeGenerator(settings)}
+          generators.set(selected, personal() ? {makeRow: makeGenerator(settings), tables: settings}
             : {profile: settings, makeRow: makeProfileGenerator(settings)});
         } catch {
           throw new Error(personal() ? 'tablesError' : 'profilesError');
         }
+      }
+      if (personal() && !vaultDemo) {
+        resetVault();
+        for (const button of vaultButtons) button.disabled = false;
       }
       ({makeRow, profile} = generators.get(selected));
       baseRows = profile ? generateProfileRows(makeRow, SAMPLE_ROWS) : await generateRows(makeRow, SAMPLE_ROWS);
@@ -748,15 +903,8 @@ function startPage() {
     void run('keymix', 'preparing', async () => {
       keyDemo ??= await makeKeymixDemo(generators.get('personal').makeRow);
       const rows = await keyDemo.open(index);
-      element('keymix-body').replaceChildren(...rows.map(row => {
-        const tr = document.createElement('tr');
-        for (const value of [row[NAME], `${row[5]} ${row[6]}`, row[PHONE].replace(/-\d+-/, '-****-')]) {
-          const cell = document.createElement('td');
-          cell.textContent = value;
-          tr.append(cell);
-        }
-        return tr;
-      }));
+      element('keymix-body').replaceChildren(...rows.map(row =>
+        renderCustomerRow([row[NAME], `${row[5]} ${row[6]}`, row[PHONE]])));
       openedKey = index;
       keyButtons.forEach((key, number) => key.setAttribute('aria-pressed', String(number === index)));
       element('keymix-table').hidden = false;
@@ -764,6 +912,10 @@ function startPage() {
     });
   }));
   keyAnswer.addEventListener('click', () => setStatus('keymix-answer', 'keymixAnswer', keyDemo.answer));
+  element('vault-next').addEventListener('click', () => queryVault(1));
+  element('vault-ten').addEventListener('click', () => queryVault(VAULT_RATE_LIMIT));
+  vaultOperator.addEventListener('click', () => showVaultOperator(vaultStatus.hidden));
+  element('vault-reset').addEventListener('click', resetVault);
   field.addEventListener('change', () => {
     for (const node of personalOnly) node.hidden = !personal();
     for (const node of profileOnly) node.hidden = personal();

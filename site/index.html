@@ -170,6 +170,30 @@
       </div>
     </section>
 
+    <section class="panel" aria-labelledby="vault-heading">
+      <h2 id="vault-heading" data-en="Try being an intruder">침입자가 되어 보기</h2>
+      <p id="vault-intro" data-en="Your browser makes and shuffles 60 synthetic customer records: 20 play the role of real customers and 40 are decoys. Look up customers and see if you can tell when the vault starts serving made-up replies.">브라우저에서 지어낸 합성 고객 기록 60건을 섞습니다. 그중 20건은 진짜 역할을 하고 40건은 미끼입니다. 고객을 조회하면서 금고가 언제 가짜 응답을 내놓기 시작하는지 알아보세요.</p>
+      <div class="actions">
+        <button type="button" id="vault-next" data-en="Look up next customer" disabled>다음 고객 조회</button>
+        <button type="button" id="vault-ten" data-en="Look up 10 in a row" disabled>10건 연달아 조회</button>
+        <button type="button" id="vault-operator" aria-controls="vault-operator-status vault-table" aria-pressed="false" data-en="Show operator view" disabled>운영자 화면 보기</button>
+        <button type="button" id="vault-reset" data-en="Start over" disabled>처음부터 다시</button>
+      </div>
+      <p id="vault-operator-status" class="status" role="status" hidden></p>
+      <div id="vault-table" class="table-wrap" role="region" aria-labelledby="vault-heading" aria-live="polite" tabindex="0">
+        <table>
+          <thead><tr>
+            <th scope="col" data-en="Row">행 번호</th><th scope="col" data-en="Name">이름</th>
+            <th scope="col" data-en="Region">지역</th><th scope="col" data-en="Phone">전화</th>
+            <th scope="col" id="vault-result-heading" data-en="Result" hidden>판정</th>
+          </tr></thead>
+          <tbody id="vault-body"></tbody>
+        </table>
+      </div>
+      <p id="vault-limits" data-en="The actual vault also equalizes response times. This method cannot stop an intruder who controls the vault server.">실제 금고는 응답에 걸리는 시간도 같게 맞춥니다. 금고 서버까지 장악한 침입자는 이 방식으로 막지 못합니다.</p>
+      <p id="vault-use" data-en="Operators use these fake replies only within their own systems.">이 가짜 응답은 운영자 자신의 시스템 안에서만 씁니다.</p>
+    </section>
+
     <section class="panel" aria-labelledby="origin-heading" data-personal>
       <h2 id="origin-heading" data-en="Check the source of personal data">개인정보 출처 확인</h2>
       <p data-en="Choose a personal-data CSV from this tool to see how many rows carry its public mark. The check needs at least 20 distinct rows to identify the source.">이 도구의 개인정보 CSV를 고르면 출처 표식이 맞는 행을 셉니다. 출처를 판정하려면 서로 다른 행이 20개 이상 필요합니다.</p>

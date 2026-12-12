@@ -99,4 +99,7 @@ a { color: var(--accent); }
   .principles { grid-template-columns: 1fr; gap: 0; }
   .fields { flex-direction: column; }
   .actions { column-gap: 1rem; }
+  #vault-table table { white-space: normal; overflow-wrap: anywhere; }
+  #vault-table :is(th, td) { padding-inline: .3rem; }
+  #vault-table tbody td:nth-child(4) { white-space: nowrap; }
 }
