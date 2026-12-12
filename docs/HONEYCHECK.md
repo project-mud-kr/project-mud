@@ -1,3 +1,5 @@
+English: [HONEYCHECK.en.md](HONEYCHECK.en.md)
+
 # 맞춰 보기 공격을 알아채는 확인기
 
 ## 문제: 맞춰 보면 찾는다

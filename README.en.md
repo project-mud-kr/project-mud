@@ -48,10 +48,11 @@ If the key that separates real records from fake ones is stolen together with th
 
 | Method | What it does | Guide |
 | --- | --- | --- |
-| Decoy keys | Several keys are made. Each one yields a plausible customer list, and using a list from a decoy key raises an alert. | [docs/KEYMIX.md](docs/KEYMIX.md) (Korean) |
-| Combination key | A wrong passphrase gives no error, only another plausible list. Fake lists are not stored, so the stored size does not grow. | [docs/COMBOKEY.md](docs/COMBOKEY.md) (Korean) |
-| Checker | When a thief tries stolen values against your service, a decoy value raises an alarm as it arrives. With 10 keys, the first try is caught 90% of the time. | [docs/HONEYCHECK.md](docs/HONEYCHECK.md) (Korean) |
-| Vault | The data server holds only a bundle that cannot be opened there. A separate vault opens one row at a time. When a break-in is suspected, it hands out plausible fakes instead of refusing. | [docs/VAULT.md](docs/VAULT.md) (Korean) |
+| Decoy keys | Several keys are made. Each one yields a plausible customer list, and using a list from a decoy key raises an alert. | [docs/KEYMIX.en.md](docs/KEYMIX.en.md) |
+| Combination key | A wrong passphrase gives no error, only another plausible list. Fake lists are not stored, so the stored size does not grow. | [docs/COMBOKEY.en.md](docs/COMBOKEY.en.md) |
+| Honeychecker | When a thief tries stolen values against your service, a decoy value raises an alarm as it arrives. With 10 keys, the first try is caught 90% of the time. | [docs/HONEYCHECK.en.md](docs/HONEYCHECK.en.md) |
+| Vault | The data server holds only a bundle that cannot be opened there. A separate vault opens one row at a time. When a break-in is suspected, it hands out plausible fakes instead of refusing. | [docs/VAULT.en.md](docs/VAULT.en.md) |
+| Login gate | After the account reaches the failed-password threshold, the gate opens a decoy session with synthetic customer data and decoys. The operator verifies the account holder's identity before resetting the account. | [docs/GATE.en.md](docs/GATE.en.md) |
 
 <img src="docs/img/principle-vault.en.svg" alt="Structure diagram: the app server asks a separate vault for one row at a time, and the vault opens only that row from the bundle on the data server. An intruder who steals only the bundle cannot open it. Opening everything needs enough people who each hold a piece." width="720">
 

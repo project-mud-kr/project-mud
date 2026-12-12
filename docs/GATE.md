@@ -1,3 +1,5 @@
+English: [GATE.en.md](GATE.en.md)
+
 # 로그인 문지기
 
 문지기는 사이트가 정한 횟수만큼 비밀번호가 틀리면 가짜 세션을 엽니다. 가짜 세션에는 합성 고객 정보와 미끼가 들어갑니다. 이후 올바른 비밀번호를 넣어도 해당 계정은 가짜 세션으로 들어갑니다. 운영자는 기존 잠금과 마찬가지로 별도 절차에서 본인을 확인하고 계정을 초기화합니다. 확인기와 미끼 계정은 Honeywords 논문에서도 다룬 아이디어입니다. [Juels와 Rivest, Honeywords 원문](https://people.csail.mit.edu/rivest/pubs/JR13-conflicted-copy.pdf)
