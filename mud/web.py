@@ -1,6 +1,7 @@
 from collections import OrderedDict
 from datetime import date
 import hashlib
+from math import isfinite
 import os
 from pathlib import Path
 import re
@@ -15,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 
 from .honeytoken import HoneytokenStore
 from .honeytoken_web import MAX_VISITORS, _RateLimiter, create_router as honeytoken_routes, visitor_address
+from .simulator import detection_probability
 from .storage import CONFIGS, RESULTS, read_json
 
 
@@ -54,35 +56,100 @@ def _read(path, kind):
     return result if isinstance(result, kind) else None
 
 
-def _profit_chart(sweep):
-    if not sweep:
+def _line_chart(rows, x_key, series, *, x_max=1, counts=False, money=False, break_even=None, band=()):
+    values = [(_number(row, x_key), [_number(row, key) for _, key in series]) for row in rows]
+    values = sorted(((x, ys) for x, ys in values if x is not None and 0 <= x <= x_max),
+                    key=lambda pair: pair[0])
+    heights = [y for _, ys in values for y in ys if y is not None]
+    if not heights:
         return None
-    low = min(0, *(point['interval_95'][0] for point in sweep))
-    high = max(0, *(point['interval_95'][1] for point in sweep))
+    heights.extend(y for _, y in band)
+    low, high = (min(0, min(heights)), max(0, max(heights))) if money else (0, 1)
     span = high - low or 1
+
+    def x(value):
+        return round(68 + value / (x_max or 1) * 520, 2)
 
     def y(value):
         return round(20 + (high - value) / span * 218, 2)
 
-    def points(series):
-        return ' '.join(f"{68 + p['rate'] * 520 / 0.99:.2f},{y(value):.2f}" for p, value in series)
+    def points(coords):
+        return ' '.join(f'{px},{py}' for px, py in coords)
 
+    lines = []
+    for index, (label, _) in enumerate(series):
+        runs = [[]]
+        for px, ys in values:
+            height = ys[index]
+            if height is not None:
+                runs[-1].append((x(px), y(height)))
+            elif runs[-1]:
+                runs.append([])
+        paths = [points(run) for run in runs if len(run) > 1]
+        dots = [run[0] for run in runs if len(run) == 1]
+        if paths or dots:
+            lines.append({'label': label, 'variant': 'alternate' if index else 'primary',
+                          'paths': paths, 'dots': dots})
+
+    if counts:
+        steps = min(4, x_max) or 1
+        x_ticks = [(x(value), f'{value:,}') for value in sorted({i * x_max // steps for i in range(steps + 1)})]
+    else:
+        x_ticks = [(x(value), f'{value:.0%}') for value in (0, .25, .5, .75, x_max)]
+    marker = None
+    if break_even is not None and 0 <= break_even <= x_max:
+        marker = {'x': x(break_even), 'label': f'손익분기 {break_even:.1%}',
+                  'left': break_even > x_max / 2}
     return {
-        'mean': points((point, point['mean']) for point in sweep),
-        'band': points([(point, point['interval_95'][0]) for point in sweep]
-                       + [(point, point['interval_95'][1]) for point in reversed(sweep)]),
-        'zero': y(0),
-        'y_ticks': [(y(value), f'{value:,.0f}') for value in (high, (low + high) / 2, low)],
-        'x_ticks': [(68 + rate * 520 / 99, f'{rate}%') for rate in (0, 25, 50, 75, 99)],
+        'lines': lines, 'band': points((x(px), y(py)) for px, py in band),
+        'zero': y(0) if money else None, 'marker': marker, 'x_ticks': x_ticks,
+        'y_ticks': [(y(value), f'{value:,.0f}' if money else f'{value:.0%}')
+                    for value in dict.fromkeys((high, (low + high) / 2, low))],
     }
 
 
+def _profit_chart(sweep):
+    intervals = []
+    for row in sweep:
+        rate = _number(row, 'rate')
+        bounds = row.get('interval_95') if isinstance(row, dict) else None
+        if rate is not None and 0 <= rate <= .99 and isinstance(bounds, list) and len(bounds) == 2:
+            low, high = (_number(value) for value in bounds)
+            if low is not None and high is not None:
+                intervals.append((rate, low, high))
+    intervals.sort()
+    band = [(x, low) for x, low, _ in intervals] + [(x, high) for x, _, high in reversed(intervals)]
+    return _line_chart(sweep, 'rate', [('평균', 'mean')], x_max=.99, money=True, band=band)
+
+
+def _decoy_chart(simulation):
+    parameters = simulation.get('parameters')
+    values = {}
+    for name, index in (('m', 2), ('u', 1), ('d', 1)):
+        bounds = parameters.get(name) if isinstance(parameters, dict) else None
+        if not isinstance(bounds, list) or len(bounds) <= index:
+            return None
+        values[name] = _number(bounds[index])
+    if (values['m'] is None or values['m'] < 0
+            or any(values[key] is None or not 0 <= values[key] <= 1 for key in ('u', 'd'))):
+        return None
+    maximum = int(values['m'])
+    step = max(1, (maximum + 99) // 100)
+    rows = [{'count': count, 'probability': detection_probability(count, values['u'], values['d'])}
+            for count in (*range(0, maximum, step), maximum)]
+    return _line_chart(rows, 'count', [('감지 확률', 'probability')], x_max=maximum, counts=True)
+
+
 def _sensitivity_chart(entries):
-    width = max((abs(entry[key]) for entry in entries for key in ('low_change', 'high_change')), default=0) or 1
+    fields = ('low_change', 'high_change')
+    entries = [entry for entry in entries if isinstance(entry, dict)
+               and isinstance(entry.get('parameter'), str)
+               and all(_number(entry, key) is not None for key in fields)]
+    width = max((abs(entry[key]) for entry in entries for key in fields), default=0) or 1
     rows = []
     for index, entry in enumerate(entries):
         bars = []
-        for field in ('low_change', 'high_change'):
+        for field in fields:
             value = entry[field] * 228 / width
             bars.append({'x': round(331 + min(value, 0), 2), 'width': round(abs(value), 2)})
         rows.append({'entry': entry, 'y': 32 + 32 * index, 'bars': bars})
@@ -131,25 +198,81 @@ PARAMETER_LABELS = {
     'N': '훔친 자료 건수', 'p0': '악용에 성공할 확률', 'V': '한 건으로 버는 돈',
     'Cv': '한 건을 확인하는 비용', 'Cf': '준비에 드는 고정 비용', 'Cc': '가짜를 걸러내는 비용',
     'TPR': '가짜를 가짜로 맞히는 비율', 'FPR': '진짜를 가짜로 잘못 보는 비율',
+    'm': '심은 미끼 수', 'u': '미끼를 써 보는 비율', 'd': '미끼를 쓸 때 감지될 확률',
+    'L': '감지 뒤 남는 가치 비율',
+}
+CONDITION_LABELS = {
+    'a_to_a': 'A로 배우고 A를 시험', 'b_to_b': 'B로 배우고 B를 시험',
+    'a_to_b': 'A로 배우고 B를 시험', 'variant_to_variant': '변형 묶음으로 배우고 시험',
+}
+MODEL_LABELS = {
+    'logistic': '로지스틱 회귀', 'hist_gradient_boosting': '히스토그램 부스팅',
 }
 
 
 def _number(source, *keys):
     for key in keys:
         source = source.get(key) if isinstance(source, dict) else None
-    return source if type(source) in (int, float) else None
+    return source if type(source) in (int, float) and isfinite(source) else None
 
 
-def _summary(simulation, distinguish, benchmark, validation, honeytoken):
+def _array(source, *keys):
+    for key in keys:
+        source = source.get(key) if isinstance(source, dict) else None
+    return source if isinstance(source, list) else []
+
+
+def _auc_rows(distinguish):
+    rows = []
+    for condition, label in CONDITION_LABELS.items():
+        for model, name in MODEL_LABELS.items():
+            path = ('scores', condition, model)
+            auc = _number(distinguish, *path, 'auc')
+            if auc is not None and 0 <= auc <= 1:
+                rows.append({'condition': label, 'model': name, 'auc': auc, 'width': 320 * auc,
+                             'tpr': _number(distinguish, *path, 'TPR'),
+                             'fpr': _number(distinguish, *path, 'FPR')})
+    return rows
+
+
+def _distribution_chart(validation, key):
+    groups = {}
+    for row in _array(validation, 'chi_square', key, 'groups'):
+        observed, expected = (_number(row, field) for field in ('observed', 'expected'))
+        if observed is None or expected is None or min(observed, expected) < 0:
+            continue
+        label = row.get('group')
+        if type(label) is int and key == 'age':
+            label = f'{label // 10 * 10}대'
+        if isinstance(label, str) and label:
+            total_observed, total_expected = groups.get(label, (0, 0))
+            groups[label] = (total_observed + observed, total_expected + expected)
+    if not groups:
+        return None
+    scale = max(max(pair) for pair in groups.values())
+    return {'rows': [
+        {'label': label, 'observed': observed, 'expected': expected,
+         'bars': [round(296 * value / (scale or 1), 2) for value in (observed, expected)]}
+        for label, (observed, expected) in groups.items()
+    ], 'max': scale}
+
+
+def _summary(simulation, distinguish, benchmark, validation, honeytoken, sweep):
     # 맨 위 요약 칸. 결과 파일에 없는 값은 None으로 두고 화면에서 따로 표시한다.
     break_even = _number(simulation, 'break_even_rate')
     scores = [_number(distinguish, 'scores', 'a_to_b', model, 'auc')
               for model in ('logistic', 'hist_gradient_boosting')]
     scores = [score for score in scores if score is not None]
+    baseline = next((_number(point, 'mean') for point in sweep if _number(point, 'rate') == 0), None)
+    reference = _number(simulation, 'reference', 'mean')
+    reduction = None
+    if baseline is not None and baseline > 0 and reference is not None and _number(simulation, 'reference', 'rate') == .5:
+        reduction = (baseline - reference) / baseline
     return {
         'break_even': break_even,
+        'reduction': reduction,
         'rows': _number(validation, 'rows'),
-        'passed': validation.get('passed') if isinstance(validation, dict) else None,
+        'passed': validation.get('passed'),
         'speed': _number(benchmark, 'rows_per_second'),
         'auc': max(scores) if scores else None,
         'tokens': honeytoken['active'] if honeytoken else None,
@@ -217,22 +340,48 @@ async def security_headers(request, call_next):
 
 @app.get('/')
 def dashboard(request: Request):
-    simulation = _read(RESULTS / 'simulation.json', dict)
+    simulation = _read(RESULTS / 'simulation.json', dict) or {}
     health = _read(RESULTS / 'health.json', dict) or {}
     status = health.get('status')
     distinguish = _read(RESULTS / 'distinguish.json', dict)
     benchmark = _read(RESULTS / 'benchmark.json', dict)
-    validation = _read(RESULTS / 'validation.json', dict)
+    validation = _read(RESULTS / 'validation.json', dict) or {}
     honeytoken = _honeytoken_summary(_read(RESULTS / 'honeytoken.json', dict))
+    sweep = _array(simulation, 'sweep')
+    cross_check = _array(simulation, 'cross_check_sensitivity')
+    cross_rows = [
+        {'X': _number(row, 'X'), 'mean': _number(row, 'reference_mean'),
+         'break_even': _number(row, 'break_even_rate'), 'unreached': row.get('break_even_rate') == '없음'}
+        for row in cross_check if _number(row, 'X') is not None
+    ]
+    violations = validation.get('violations')
     context = {
-        'summary': _summary(simulation, distinguish, benchmark, validation, honeytoken),
+        'summary': _summary(simulation, distinguish, benchmark, validation, honeytoken, sweep),
         'labels': PARAMETER_LABELS,
-        'simulation': simulation,
-        'profit': _profit_chart(simulation.get('sweep', [])) if simulation else None,
-        'sensitivity': _sensitivity_chart(simulation.get('sensitivity', [])) if simulation else None,
-        'distinguish': distinguish,
-        'benchmark': benchmark,
-        'validation': validation,
+        'profit': _profit_chart(sweep),
+        'profit_chance': _line_chart(sweep, 'rate', [('이익을 볼 확률', 'probability_positive')],
+                                    x_max=.99, break_even=_number(simulation, 'break_even_rate')),
+        'strategies': _line_chart(sweep, 'rate', [('그냥 파는 도둑', 'unfiltered_mean'),
+                                               ('가짜를 가려내는 도둑', 'filtered_mean')],
+                                  x_max=.99, money=True),
+        'cross_chart': _line_chart(cross_check, 'X', [('손익분기 가짜 비율', 'break_even_rate')]),
+        'cross_rows': cross_rows,
+        'decoy_chart': _decoy_chart(simulation),
+        'sensitivity': _sensitivity_chart(_array(simulation, 'sensitivity')),
+        'auc_rows': _auc_rows(distinguish),
+        'threshold': _number(distinguish, 'threshold'),
+        'region_chart': _distribution_chart(validation, 'sido'),
+        'age_chart': _distribution_chart(validation, 'age'),
+        'validation_stats': {
+            'person_id': _number(validation, 'duplicate_rates', 'person_id', 'rate'),
+            'composite': _number(validation, 'duplicate_rates', 'name_birth_date_sigungu', 'rate'),
+            'sido': _number(validation, 'chi_square', 'sido', 'statistic'),
+            'age': _number(validation, 'chi_square', 'age', 'statistic'),
+        },
+        'violations': [(key, count) for key, count in violations.items()
+                       if _number(count) is not None and count > 0] if isinstance(violations, dict) else [],
+        'benchmark': {key: _number(benchmark, key) for key in (
+            'rows', 'seconds', 'rows_per_second', 'peak_memory_bytes', 'disk_bytes', 'workers')},
         'notices': _notice_summary(_read(RESULTS / 'notices.json', dict)),
         'health_status': status if status in ('정상', '주의') else None,
         'honeytoken': honeytoken,

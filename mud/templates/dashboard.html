@@ -1,10 +1,67 @@
 {% extends "base.html" %}
+{% macro line_plot(chart, id, title, description, legend=false) %}
+  {% if legend or chart.band %}
+  <ul class="legend">
+    {% for line in chart.lines %}
+    <li><span class="swatch stroke {{ line.variant }}" aria-hidden="true"></span>{{ line.label }}</li>
+    {% endfor %}
+    {% if chart.band %}<li><span class="swatch band" aria-hidden="true"></span>가운데 95% 범위</li>{% endif %}
+  </ul>
+  {% endif %}
+  <svg class="plot line-plot" role="img" aria-labelledby="{{ id }}-title {{ id }}-desc" viewBox="0 0 608 278">
+    <title id="{{ id }}-title">{{ title }}</title>
+    <desc id="{{ id }}-desc">{{ description }}</desc>
+    {% for y, label in chart.y_ticks %}
+    <line class="grid-line" x1="68" x2="588" y1="{{ y }}" y2="{{ y }}"/>
+    <text x="62" y="{{ y }}" dy=".33em" text-anchor="end">{{ label }}</text>
+    {% endfor %}
+    {% if chart.band %}<polygon class="profit-band" points="{{ chart.band }}"/>{% endif %}
+    {% if chart.zero is not none %}
+    <line class="zero-line" x1="68" x2="588" y1="{{ chart.zero }}" y2="{{ chart.zero }}"/>
+    {% endif %}
+    {% if chart.marker %}
+    <line class="zero-line" x1="{{ chart.marker.x }}" x2="{{ chart.marker.x }}" y1="20" y2="238"/>
+    <text class="marker-label" x="{{ chart.marker.x }}" y="20" dy="1em"
+          dx="{{ -7 if chart.marker.left else 7 }}" text-anchor="{{ 'end' if chart.marker.left else 'start' }}">{{ chart.marker.label }}</text>
+    {% endif %}
+    {% for line in chart.lines %}
+      {% for path in line.paths %}<polyline class="plot-stroke {{ line.variant }}" points="{{ path }}"/>{% endfor %}
+      {% for x, y in line.dots %}<circle class="plot-dot {{ line.variant }}" cx="{{ x }}" cy="{{ y }}" r="4"/>{% endfor %}
+    {% endfor %}
+    {% for x, label in chart.x_ticks %}
+    <text x="{{ x }}" y="264" text-anchor="{{ 'end' if loop.last and not loop.first else 'middle' }}">{{ label }}</text>
+    {% endfor %}
+  </svg>
+{% endmacro %}
+
+{% macro distribution_plot(chart, id, title, description) %}
+  <ul class="legend">
+    <li><span class="swatch" aria-hidden="true"></span>실제로 만든 건수</li>
+    <li><span class="swatch outline" aria-hidden="true"></span>목표 분포에 따른 기대 건수</li>
+  </ul>
+  <svg class="plot" role="img" aria-labelledby="{{ id }}-title {{ id }}-desc" viewBox="0 0 440 {{ chart.rows | length * 30 + 32 }}">
+    <title id="{{ id }}-title">{{ title }}</title>
+    <desc id="{{ id }}-desc">{{ description }}</desc>
+    <line class="grid-line" x1="126" x2="126" y1="4" y2="{{ chart.rows | length * 30 + 4 }}"/>
+    {% for row in chart.rows %}
+    {% set y = 4 + loop.index0 * 30 %}
+    <g>
+      <title>{{ row.label }} · 실제 {{ '{:,.0f}'.format(row.observed) }}건 · 기대 {{ '{:,.0f}'.format(row.expected) }}건</title>
+      <text x="120" y="{{ y + 17 }}" text-anchor="end">{{ row.label }}</text>
+      <rect class="bar-observed" x="126" y="{{ y + 2 }}" width="{{ row.bars[0] }}" height="10"/>
+      <rect class="bar-expected" x="126" y="{{ y + 14 }}" width="{{ row.bars[1] }}" height="10"/>
+    </g>
+    {% endfor %}
+    <text x="126" y="{{ chart.rows | length * 30 + 24 }}">0</text>
+    <text x="422" y="{{ chart.rows | length * 30 + 24 }}" text-anchor="end">{{ '{:,.0f}'.format(chart.max) }}건</text>
+  </svg>
+{% endmacro %}
+
 {% block title %}한눈에 보기{% endblock %}
 {% block content %}
 <div class="intro">
-  <h1>개인정보가 새어 나가도 쓸모없게 만드는 연구</h1>
-  <p>진짜 정보 사이에 가짜 기록을 섞어 두면 훔친 자료의 값어치가 떨어집니다.
-    미끼를 심어 두면 자료가 새어 나간 순간도 알 수 있습니다. 이 화면은 그 효과를 잰 결과입니다.</p>
+  <h1>개인정보 유출 피해를 줄이는 연구</h1>
+  <p>가짜 기록으로 훔친 자료의 값어치를 낮추고, 자료가 밖으로 나갔다는 신호를 찾는 방법을 살펴봅니다.</p>
 </div>
 
 <section aria-labelledby="glance">
@@ -19,6 +76,14 @@
       <span class="tile-note">계산 결과가 올라오면 표시됩니다</span>{% endif %}
     </li>
     <li class="tile">
+      <span class="tile-label">가짜 50%를 섞었을 때 평균 이익 변화</span>
+      {% if summary.reduction is not none %}
+      <strong class="tile-value">{{ '%.1f%%' | format(summary.reduction | abs * 100) }} {{ '감소' if summary.reduction >= 0 else '증가' }}</strong>
+      <span class="tile-note">가짜를 섞지 않았을 때 도둑의 평균 이익과 비교</span>
+      {% else %}<strong class="tile-value muted">아직 없음</strong>
+      <span class="tile-note">가짜 0%에서 이익이 나고 가짜 50%의 결과도 있으면 표시됩니다</span>{% endif %}
+    </li>
+    <li class="tile">
       <span class="tile-label">분류 프로그램이 가짜를 가려내기 어려운 정도</span>
       {% if summary.auc is not none %}
       <strong class="tile-value">{{ '%.2f' | format(summary.auc) }}</strong>
@@ -30,12 +95,13 @@
       <span class="tile-label">검사를 마친 가짜 기록</span>
       {% if summary.rows is not none %}
       <strong class="tile-value">{{ '{:,}'.format(summary.rows) }}건</strong>
-      <span class="tile-note">{% if summary.passed %}형식 오류 없이 통과{% else %}검사에서 문제 발견{% endif %}{% if summary.speed is not none %} · 1초에 {{ '{:,.0f}'.format(summary.speed) }}건 생성{% endif %}</span>
+      <span class="tile-note">{% if summary.passed is sameas true %}형식 오류 없이 통과{% elif summary.passed is sameas false %}검사에서 문제 발견{% else %}판정 결과 없음{% endif %}{% if summary.speed is not none %} · 1초에 {{ '{:,.0f}'.format(summary.speed) }}건 생성{% endif %}</span>
       {% else %}<strong class="tile-value muted">아직 없음</strong>
       <span class="tile-note">검사 결과가 올라오면 표시됩니다</span>{% endif %}
     </li>
     <li class="tile{% if summary.detected %} tile-alert{% endif %}">
       <span class="tile-label">미끼가 알려 준 유출 신호</span>
+      <span class="tile-note">미끼는 평소 쓰지 않고, 누가 건드리면 유출 신호가 되는 가짜 기록입니다.</span>
       {% if summary.detected is not none %}
       <strong class="tile-value">{{ summary.detected }}건</strong>
       <span class="tile-note">심어 둔 미끼 {{ summary.tokens }}개 중 누군가 건드린 수</span>
@@ -43,6 +109,31 @@
       <span class="tile-note">미끼를 심으면 표시됩니다</span>{% endif %}
     </li>
   </ul>
+</section>
+
+<section aria-labelledby="methods">
+  <h2 id="methods">어떻게 막나</h2>
+  <div class="grid">
+    <article class="panel">
+      <h3>가짜 섞기</h3>
+      <p>진짜처럼 보이는 가짜 기록이 많이 돌면 도둑은 어느 기록이 진짜인지 가려내기 어렵습니다. 훔친 자료에서 쓸 수 있는 기록이 줄어들면 자료의 값어치도 떨어집니다.</p>
+      <ol class="steps" role="list">
+        <li>진짜처럼 보이는 가짜 기록 섞기</li>
+        <li>도둑이 진짜와 가짜를 가려내기 어려워짐</li>
+        <li>훔친 자료의 값어치가 떨어짐</li>
+      </ol>
+    </article>
+    <article class="panel">
+      <h3>미끼</h3>
+      <p>내 자료 속에 평소 누구도 쓸 일이 없는 가짜 고객 한 명을 심어 둡니다. 누군가 이 고객의 주소로 메일을 보내거나 기록의 링크를 열면 자료가 밖으로 나갔다는 신호입니다. 낚시의 미끼처럼 건드리면 알 수 있습니다.</p>
+      <ol class="steps" role="list">
+        <li>미끼 기록 심기</li>
+        <li>자료가 밖으로 나감</li>
+        <li>누군가 미끼를 건드림</li>
+        <li>어느 보관 위치에서 자료가 샜을 가능성이 있는지 알림</li>
+      </ol>
+    </article>
+  </div>
 </section>
 
 <section aria-labelledby="operations">
@@ -77,7 +168,6 @@
     </article>
     <article class="panel">
       <h3>미끼 감지 현황</h3>
-      <p>미끼는 아무도 쓸 일이 없는 가짜 주소입니다. 누군가 열면 자료가 새어 나갔다는 뜻입니다.</p>
       {% if honeytoken %}
       <dl class="metrics">
         <div><dt>지금까지 만든 미끼</dt><dd>{{ honeytoken.tokens }}개</dd></div>
@@ -106,144 +196,241 @@
   </div>
 </section>
 
-<section aria-labelledby="simulation">
-  <h2 id="simulation">가짜를 섞으면 도둑의 이익이 얼마나 줄어드나</h2>
-  <article class="panel">
+<section aria-labelledby="effects">
+  <h2 id="effects">효과</h2>
+  <p class="section-note">아래 효과는 가상 계산 결과입니다. 돈은 가상 단위로 표시하며 실제 시장 가격과는 관계가 없습니다.</p>
+  <h3>가짜 섞기</h3>
+  <div class="grid">
     {% if profit %}
-    <p>가로축은 훔친 자료 속 가짜의 비율, 세로축은 도둑이 남기는 돈입니다. 선이 점선(0) 아래로 내려가면 손해입니다.
-      {{ simulation.disclaimer }}</p>
-    <ul class="legend">
-      <li><span class="swatch mean"></span>평균</li>
-      <li><span class="swatch band"></span>100번 중 95번이 들어가는 범위</li>
-    </ul>
-    <svg class="plot" role="img" aria-labelledby="profit-title" viewBox="0 0 608 278">
-      <title id="profit-title">가짜 비율에 따른 도둑의 이익 평균과 범위</title>
-      {% for y, label in profit.y_ticks %}
-      <line class="grid-line" x1="68" x2="588" y1="{{ y }}" y2="{{ y }}"/>
-      <text x="60" y="{{ y }}" dy=".33em" text-anchor="end">{{ label }}</text>
+    <article class="panel">
+      <h4>가짜 비율에 따른 도둑의 평균 이익</h4>
+      <p>가로축은 가짜 비율, 세로축은 이익(가상 단위)입니다.</p>
+      {{ line_plot(profit, 'profit', '가짜 비율에 따른 도둑의 평균 이익',
+                   '실선은 평균 이익, 음영은 계산 결과의 가운데 95% 범위, 점선은 이익이 0인 선입니다.') }}
+      <p class="plot-note"><strong>이 그래프가 말하는 것</strong> 평균 이익이 0 아래로 내려가면 도둑이 평균적으로 손해를 봅니다.</p>
+    </article>
+    {% endif %}
+    {% if profit_chance %}
+    <article class="panel">
+      <h4>도둑이 이익을 볼 확률</h4>
+      <p>가로축은 가짜 비율, 세로축은 이익을 낸 경우의 비율입니다.</p>
+      {{ line_plot(profit_chance, 'profit-chance', '도둑이 이익을 볼 확률',
+                   '세로 점선이 있으면 그곳에서 도둑의 평균 이익이 0에 닿습니다.') }}
+      <p class="plot-note"><strong>이 그래프가 말하는 것</strong> 평균 이익이 0이어도 일부 도둑은 돈을 벌 수 있습니다. 그래프는 그런 경우가 얼마나 잦은지 보여 줍니다.</p>
+    </article>
+    {% endif %}
+    {% if strategies %}
+    <article class="panel">
+      <h4>가려내는 도둑과 그냥 파는 도둑</h4>
+      <p>가로축은 가짜 비율, 세로축은 각 방법의 평균 이익(가상 단위)입니다.</p>
+      {{ line_plot(strategies, 'strategies', '두 판매 방법의 평균 이익',
+                   '실선은 그대로 팔 때, 긴 점선은 가짜를 걸러내고 팔 때의 평균 이익입니다.', legend=true) }}
+      <p class="plot-note"><strong>이 그래프가 말하는 것</strong> 두 선이 있으면 가짜를 골라내는 비용까지 치렀을 때 어느 방법의 이익이 더 큰지 비교할 수 있습니다.</p>
+    </article>
+    {% endif %}
+    {% if cross_chart or cross_rows %}
+    <article class="panel">
+      <h4>다른 자료와 맞춰 보는 도둑</h4>
+      {% if cross_chart %}
+      <p>가로축은 다른 자료와 맞춰 볼 수 있는 비율, 세로축은 평균 이익이 0이 되는 가짜 비율입니다.</p>
+      {{ line_plot(cross_chart, 'cross-check', '다른 자료와 맞춰 볼 때의 손익분기점',
+                   '다른 자료와 맞춰 볼 수 있는 비율별로 평균 이익이 0이 되는 가짜 비율을 표시합니다. 값이 없는 곳에서는 선이 끊깁니다.') }}
+      <p class="plot-note"><strong>이 그래프가 말하는 것</strong> 선이 높을수록 도둑의 평균 이익을 0으로 만드는 데 더 많은 가짜가 필요합니다.</p>
+      {% endif %}
+      {% if cross_rows %}
+      <details class="fold">
+        <summary>대조 비율별 계산 결과</summary>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">맞춰 볼 수 있는 비율</th><th scope="col">손익분기 가짜 비율</th>
+              <th scope="col">기준 조건의 평균 이익 (가상 단위)</th></tr></thead>
+            <tbody>{% for row in cross_rows %}
+              <tr><th scope="row">{{ '{:.1%}'.format(row.X) }}</th>
+                <td>{% if row.break_even is not none %}{{ '{:.1%}'.format(row.break_even) }}{% elif row.unreached %}계산 범위 안에 없음{% else %}—{% endif %}</td>
+                <td>{{ '{:,.0f}'.format(row.mean) if row.mean is not none else '—' }}</td></tr>
+            {% endfor %}</tbody>
+          </table>
+        </div>
+      </details>
+      {% endif %}
+    </article>
+    {% endif %}
+    {% if not profit and not profit_chance and not strategies and not cross_rows %}
+    <p class="empty">측정 전</p>
+    {% endif %}
+  </div>
+
+  <h3 class="subheading">미끼</h3>
+  <div class="grid">
+    {% if decoy_chart %}
+    <article class="panel">
+      <h4>미끼 수에 따른 유출 감지 확률</h4>
+      <p>미끼를 써 보는 비율과 사용을 감지할 확률을 시뮬레이션의 대표값으로 두었습니다.</p>
+      {{ line_plot(decoy_chart, 'decoy-chance', '미끼 수에 따른 유출 감지 확률',
+                   '가로축은 유출본에 들어 있는 미끼 수, 세로축은 미끼를 하나 이상 감지할 확률입니다.') }}
+      <p class="plot-note"><strong>이 그래프가 말하는 것</strong> 유출본에 미끼가 몇 개 있을 때 그중 하나라도 건드린 것을 알아챌 가능성이 얼마나 되는지 보여 줍니다.</p>
+    </article>
+    {% else %}
+    <p class="empty">측정 전</p>
+    {% endif %}
+    {% if sensitivity.rows %}
+    <article class="panel">
+      <h4>조건에 따라 달라지는 이익</h4>
+      <p>조건을 하나씩 바꿨을 때 도둑의 이익이 얼마나 달라지는지 살펴봅니다(가상 단위).</p>
+      <ul class="legend">
+        <li><span class="swatch low" aria-hidden="true"></span>작게 잡았을 때 (위쪽 막대)</li>
+        <li><span class="swatch high" aria-hidden="true"></span>크게 잡았을 때 (아래쪽 막대)</li>
+      </ul>
+      <svg class="plot" role="img" aria-labelledby="sensitivity-title sensitivity-desc" viewBox="0 0 580 {{ sensitivity.height }}">
+        <title id="sensitivity-title">조건을 바꿨을 때 도둑의 이익 변화</title>
+        <desc id="sensitivity-desc">조건마다 위쪽 막대는 작은 값, 아래쪽 막대는 큰 값에서의 이익 변화입니다. 점선 왼쪽은 감소, 오른쪽은 증가입니다.</desc>
+        <line class="zero-line" x1="331" x2="331" y1="13" y2="{{ sensitivity.height - 12 }}"/>
+        {% for row in sensitivity.rows %}
+        <text x="12" y="{{ row.y + 4 }}">{{ labels.get(row.entry.parameter, row.entry.parameter) }}</text>
+        {% for bar in row.bars %}
+        <rect class="{{ 'bar-low' if loop.first else 'bar-high' }}" x="{{ bar.x }}"
+              y="{{ row.y - 10 if loop.first else row.y }}" width="{{ bar.width }}" height="8"/>
+        {% endfor %}
+        {% endfor %}
+      </svg>
+      <p class="plot-note"><strong>이 그래프가 말하는 것</strong> 막대가 길수록 그 조건이 도둑의 이익을 더 크게 바꿉니다. 점선 왼쪽은 이익 감소, 오른쪽은 이익 증가입니다.</p>
+      <details class="fold">
+        <summary>조건별 이익 변화와 기호의 뜻</summary>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">기호</th><th scope="col">뜻</th>
+              <th scope="col">작게 잡았을 때 (가상 단위)</th><th scope="col">크게 잡았을 때 (가상 단위)</th></tr></thead>
+            <tbody>{% for row in sensitivity.rows %}
+              <tr><th scope="row">{{ row.entry.parameter }}</th><td>{{ labels.get(row.entry.parameter, '—') }}</td>
+                <td>{{ '{:+,.0f}'.format(row.entry.low_change) }}</td>
+                <td>{{ '{:+,.0f}'.format(row.entry.high_change) }}</td></tr>
+            {% endfor %}</tbody>
+          </table>
+        </div>
+      </details>
+    </article>
+    {% endif %}
+  </div>
+</section>
+
+<section aria-labelledby="quality">
+  <h2 id="quality">가짜의 품질</h2>
+  <article class="panel">
+    <h3>가려내기 시험</h3>
+    {% if auc_rows %}
+    <p>설정이 다른 가짜 기록 묶음을 만들고, 분류 프로그램이 묶음 사이의 차이를 가려낼 수 있는지 시험했습니다.</p>
+    <svg class="plot auc-plot" role="img" aria-labelledby="auc-title auc-desc" viewBox="0 0 440 {{ auc_rows | length * 56 + 34 }}">
+      <title id="auc-title">시험 조건과 분류 방법별 구별 점수 (AUC)</title>
+      <desc id="auc-desc">막대는 0부터 1까지의 구별 점수입니다. 막대 위에 조건과 분류 방법을 적었습니다. 0.5의 세로 점선은 동전 던지기 수준입니다.</desc>
+      {% for row in auc_rows %}
+      {% set y = 14 + loop.index0 * 56 %}
+      <text x="16" y="{{ y + 9 }}">{{ row.condition }} · {{ row.model }}</text>
+      <rect class="bar-observed" x="16" y="{{ y + 17 }}" width="{{ row.width }}" height="13"/>
+      <text x="428" y="{{ y + 28 }}" text-anchor="end">{{ '%.4f' | format(row.auc) }}</text>
       {% endfor %}
-      <polygon class="profit-band" points="{{ profit.band }}"/>
-      <line class="zero-line" x1="68" x2="588" y1="{{ profit.zero }}" y2="{{ profit.zero }}"/>
-      <polyline class="profit-mean" points="{{ profit.mean }}"/>
-      {% for x, label in profit.x_ticks %}
-      <text x="{{ x }}" y="264" text-anchor="middle">{{ label }}</text>
+      {% for x, label in [(16, '0'), (176, '0.5 · 동전 던지기'), (336, '1')] %}
+      <text x="{{ x }}" y="{{ auc_rows | length * 56 + 21 }}" text-anchor="middle">{{ label }}</text>
+      {% endfor %}
+      {% for row in auc_rows %}
+      <line class="auc-reference" x1="176" x2="176" y1="{{ 27 + loop.index0 * 56 }}" y2="{{ 48 + loop.index0 * 56 }}"/>
       {% endfor %}
     </svg>
-    <p class="plot-note">이익이 0이 되는 가짜 비율
-      {% if simulation.break_even_rate is none %}계산한 범위 안에 없음
-      {% else %}<strong>{{ '%.1f%%' | format(simulation.break_even_rate * 100) }}</strong>{% endif %}
-    </p>
+    <p class="plot-note"><strong>이 그래프가 말하는 것</strong> 구별 점수가 0.5에 가까우면 찍어서 맞히는 수준입니다. 1에 가까울수록 프로그램이 두 묶음을 잘 구별했습니다.</p>
+    <details class="fold">
+      <summary>조건별 시험 결과</summary>
+      {% if threshold is not none %}<p>가짜로 판단한 기준값은 {{ threshold }}입니다.</p>{% endif %}
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">조건</th><th scope="col">분류 방법</th><th scope="col">구별 점수 (AUC)</th>
+            <th scope="col">맞힌 비율 (TPR)</th><th scope="col">잘못 짚은 비율 (FPR)</th></tr></thead>
+          <tbody>{% for row in auc_rows %}
+            <tr><td>{{ row.condition }}</td><td>{{ row.model }}</td><td>{{ '%.4f' | format(row.auc) }}</td>
+              <td>{{ '{:.1%}'.format(row.tpr) if row.tpr is not none else '—' }}</td>
+              <td>{{ '{:.1%}'.format(row.fpr) if row.fpr is not none else '—' }}</td></tr>
+          {% endfor %}</tbody>
+        </table>
+      </div>
+    </details>
     {% else %}<p class="empty">측정 전</p>{% endif %}
   </article>
+
+  {% if region_chart or age_chart %}
+  <div class="grid chart-group">
+    {% if region_chart %}
+    <article class="panel">
+      <h3>시도별 분포가 목표와 맞나</h3>
+      {{ distribution_plot(region_chart, 'region', '시도마다 실제로 만든 건수와 기대 건수',
+                           '시도별로 위쪽 채운 막대는 실제 건수, 아래쪽 테두리 막대는 목표에 따른 기대 건수입니다.') }}
+      <p class="plot-note"><strong>이 그래프가 말하는 것</strong> 두 막대의 길이가 비슷할수록 그 시도에서 만든 건수가 목표와 가깝습니다.</p>
+    </article>
+    {% endif %}
+    {% if age_chart %}
+    <article class="panel">
+      <h3>나이대별 분포가 목표와 맞나</h3>
+      {{ distribution_plot(age_chart, 'age', '나이대마다 실제로 만든 건수와 기대 건수',
+                           '나이를 10년 단위로 묶어 실제 건수와 목표에 따른 기대 건수를 비교합니다.') }}
+      <p class="plot-note"><strong>이 그래프가 말하는 것</strong> 두 막대의 차이를 보면 어느 나이대에서 목표보다 많이 또는 적게 만들었는지 알 수 있습니다.</p>
+    </article>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <article class="panel chart-group">
+    <h3>형식 검사</h3>
+    {% if summary.rows is not none or summary.passed is sameas true or summary.passed is sameas false %}
+    <dl class="metrics">
+      {% if summary.passed is sameas true or summary.passed is sameas false %}
+      <div><dt>판정</dt><dd>{{ '통과' if summary.passed else '실패' }}</dd></div>
+      {% endif %}
+      {% if summary.rows is not none %}<div><dt>검사한 건수</dt><dd>{{ '{:,}'.format(summary.rows) }}건</dd></div>{% endif %}
+    </dl>
+    {% else %}<p class="empty">측정 전</p>{% endif %}
+    {% if violations %}
+    <ul class="failures">{% for key, count in violations %}<li>{{ key }} · {{ count }}건</li>{% endfor %}</ul>
+    {% endif %}
+    {% set stats = [
+      (validation_stats.person_id, '고객번호가 겹친 비율', '{:.4%}'),
+      (validation_stats.composite, '이름·생일·지역이 모두 같은 비율', '{:.4%}'),
+      (validation_stats.sido, '시도 분포의 차이 (카이제곱)', '{:.2f}'),
+      (validation_stats.age, '나이 분포의 차이 (카이제곱)', '{:.2f}')
+    ] %}
+    {% if validation_stats.values() | reject('none') | list %}
+    <details class="fold">
+      <summary>겹친 기록과 분포 차이</summary>
+      <dl class="metrics">
+        {% for value, label, format in stats if value is not none %}
+        <div><dt>{{ label }}</dt><dd>{{ format.format(value) }}</dd></div>
+        {% endfor %}
+      </dl>
+    </details>
+    {% endif %}
+  </article>
+</section>
+
+<section aria-labelledby="speed">
+  <h2 id="speed">만드는 속도</h2>
   <article class="panel">
-    <h3>다른 유출 자료와 맞춰 보는 도둑에게는 효과가 줄어들 수 있습니다</h3>
-    {% if simulation and simulation.cross_check_sensitivity %}
-    {% set scenario = simulation.cross_check_sensitivity[-1] %}
-    <p>같은 혼입률에서 다른 유출 자료로 진짜 기록의
-      <strong>{{ '%.0f%%' | format(scenario.X * 100) }}</strong>를 확인할 수 있다고 가정했습니다.
-      대조할 수 없을 때와 비교한 도둑의 평균 이익 차이는
-      <strong>{{ '{:,.0f}'.format(scenario.reference_mean - simulation.reference.mean) }}</strong> 가상 단위입니다.</p>
+    {% if benchmark.values() | reject('none') | list %}
+    <dl class="metrics">
+      {% if benchmark.rows is not none %}<div><dt>만든 건수</dt><dd>{{ '{:,}'.format(benchmark.rows) }}건</dd></div>{% endif %}
+      {% if benchmark.seconds is not none %}<div><dt>걸린 시간</dt><dd>{{ '%.2f초' | format(benchmark.seconds) }}</dd></div>{% endif %}
+      {% if benchmark.rows_per_second is not none %}<div><dt>1초에 만든 건수</dt><dd>{{ '{:,.0f}'.format(benchmark.rows_per_second) }}건</dd></div>{% endif %}
+      {% if benchmark.peak_memory_bytes is not none %}<div><dt>가장 많이 쓴 메모리</dt><dd>{{ '%.0f MB' | format(benchmark.peak_memory_bytes / 1048576) }}</dd></div>{% endif %}
+      {% if benchmark.disk_bytes is not none %}<div><dt>파일 크기</dt><dd>{{ '%.0f MB' | format(benchmark.disk_bytes / 1048576) }}</dd></div>{% endif %}
+      {% if benchmark.workers is not none %}<div><dt>동시에 돌린 작업 수</dt><dd>{{ benchmark.workers }}개</dd></div>{% endif %}
+    </dl>
     {% else %}<p class="empty">측정 전</p>{% endif %}
   </article>
 </section>
 
-<section aria-labelledby="research">
-  <h2 id="research">연구 자료 <small>자세히 보고 싶은 분께</small></h2>
-  <details class="panel fold">
-    <summary>어떤 조건이 결과를 가장 크게 바꾸나</summary>
-    {% if sensitivity and sensitivity.rows %}
-    <p>조건을 하나씩만 가장 작게, 가장 크게 바꿨을 때 도둑의 이익이 얼마나 달라지는지 봅니다 (가상 단위). 막대가 길수록 영향이 큽니다.</p>
-    <ul class="legend">
-      <li><span class="swatch low"></span>가장 작게 잡았을 때</li>
-      <li><span class="swatch high"></span>가장 크게 잡았을 때</li>
+<section aria-labelledby="limits">
+  <h2 id="limits">한계</h2>
+  <div class="panel">
+    <ul class="limits-list">
+      <li>도둑의 이익은 자료를 파는 방법과 확인 비용을 어떻게 가정하는지에 따라 달라집니다.</li>
+      <li>분류 프로그램은 가짜 기록끼리만 비교했습니다. 실제 개인정보와 가짜를 얼마나 잘 구별하는지는 이 시험으로 알 수 없습니다.</li>
+      <li>유출본에 미끼가 없거나 아무도 미끼를 건드리지 않으면, 자료가 새어 나가도 신호가 오지 않을 수 있습니다.</li>
     </ul>
-    <svg class="plot" role="img" aria-labelledby="sensitivity-title" viewBox="0 0 580 {{ sensitivity.height }}">
-      <title id="sensitivity-title">조건별 이익 변화</title>
-      <line class="zero-line" x1="331" x2="331" y1="13" y2="{{ sensitivity.height - 12 }}"/>
-      {% for row in sensitivity.rows %}
-      <text x="12" y="{{ row.y + 4 }}">{{ row.entry.parameter }}</text>
-      {% for bar in row.bars %}
-      <rect class="{{ 'bar-low' if loop.first else 'bar-high' }}" x="{{ bar.x }}"
-            y="{{ row.y - 10 if loop.first else row.y }}" width="{{ bar.width }}" height="8"/>
-      {% endfor %}
-      {% endfor %}
-    </svg>
-    <div class="table-scroll">
-      <table>
-        <thead><tr><th scope="col">기호</th><th scope="col">뜻</th><th scope="col">가장 작게</th><th scope="col">가장 크게</th></tr></thead>
-        {% set detection_labels = {'m': '심은 미끼 수', 'u': '미끼를 써 보는 비율', 'd': '미끼를 쓸 때 감지될 확률', 'L': '감지 뒤 남는 가치 비율'} %}
-        <tbody>{% for row in sensitivity.rows %}
-        <tr><th scope="row">{{ row.entry.parameter }}</th><td>{{ labels.get(row.entry.parameter, detection_labels.get(row.entry.parameter, '')) }}</td>
-          <td>{{ '{:+,.0f}'.format(row.entry.low_change) }}</td>
-          <td>{{ '{:+,.0f}'.format(row.entry.high_change) }}</td></tr>
-        {% endfor %}</tbody>
-      </table>
-    </div>
-    {% else %}<p class="empty">측정 전</p>{% endif %}
-  </details>
-
-  <details class="panel fold">
-    <summary>분류 프로그램이 두 묶음을 가려낼 수 있나</summary>
-    {% if distinguish %}
-    <p>설정이 다른 두 가짜 묶음(A, B)을 만들고, 분류 프로그램이 한쪽을 골라낼 수 있는지 시험했습니다.
-      두 묶음 모두 이 도구가 만든 가짜이므로, 이 점수는 "가짜끼리의 차이"만 보여 줍니다.
-      구별 점수(AUC)는 0.5에 가까울수록 가려내지 못했다는 뜻입니다. 판정 기준값은 {{ distinguish.threshold }}입니다.</p>
-    <div class="table-scroll">
-      {% set conditions = {'a_to_a': 'A로 배우고 A를 시험', 'b_to_b': 'B로 배우고 B를 시험', 'a_to_b': 'A로 배우고 B를 시험'} %}
-      {% set models = {'logistic': '로지스틱 회귀', 'hist_gradient_boosting': '히스토그램 부스팅'} %}
-      <table>
-        <thead><tr><th scope="col">조건</th><th scope="col">분류 방법</th><th scope="col">구별 점수 (AUC)</th>
-          <th scope="col">맞힌 비율 (TPR)</th><th scope="col">잘못 짚은 비율 (FPR)</th></tr></thead>
-        <tbody>{% for condition, scores in distinguish.scores.items() %}
-        {% for model, score in scores.items() %}
-        <tr><td>{{ conditions[condition] }}</td><td>{{ models[model] }}</td><td>{{ '%.4f' | format(score.auc) }}</td>
-          <td>{{ '%.1f%%' | format(score.TPR * 100) }}</td><td>{{ '%.1f%%' | format(score.FPR * 100) }}</td></tr>
-        {% endfor %}{% endfor %}</tbody>
-      </table>
-    </div>
-    {% else %}<p class="empty">측정 전</p>{% endif %}
-  </details>
-
-  <details class="panel fold">
-    <summary>가짜 기록을 얼마나 빨리, 정확하게 만드나</summary>
-    <div class="grid">
-      <div>
-        <h3>만드는 속도</h3>
-        {% if benchmark %}
-        <dl class="metrics">
-          <div><dt>만든 건수</dt><dd>{{ '{:,}'.format(benchmark.rows) }}건</dd></div>
-          <div><dt>걸린 시간</dt><dd>{{ '%.2f초' | format(benchmark.seconds) }}</dd></div>
-          <div><dt>1초에 만든 건수</dt><dd>{{ '{:,.0f}'.format(benchmark.rows_per_second) }}건</dd></div>
-          <div><dt>가장 많이 쓴 메모리</dt><dd>{{ '%.0f MB' | format(benchmark.peak_memory_bytes / 1048576) }}</dd></div>
-          <div><dt>파일 크기</dt><dd>{{ '%.0f MB' | format(benchmark.disk_bytes / 1048576) }}</dd></div>
-          <div><dt>동시에 돌린 작업 수</dt><dd>{{ benchmark.workers }}개</dd></div>
-        </dl>
-        {% else %}<p class="empty">측정 전</p>{% endif %}
-      </div>
-      <div>
-        <h3>검사 결과</h3>
-        {% if validation %}
-        <dl class="metrics">
-          <div><dt>판정</dt><dd>{{ '통과' if validation.passed else '실패' }}</dd></div>
-          <div><dt>검사한 건수</dt><dd>{{ '{:,}'.format(validation.rows) }}건</dd></div>
-          {% if validation.duplicate_rates %}
-          <div><dt>고객번호가 겹친 비율</dt><dd>{{ '%.4f%%' | format(validation.duplicate_rates.person_id.rate * 100) }}</dd></div>
-          <div><dt>이름·생일·지역이 모두 같은 비율</dt><dd>{{ '%.4f%%' | format(validation.duplicate_rates.name_birth_date_sigungu.rate * 100) }}</dd></div>
-          {% endif %}
-          {% if validation.chi_square %}
-          {% for key, label in [('sido', '지역'), ('age', '나이')] %}
-          {% set stat = validation.chi_square[key].statistic %}
-          {% if stat is not none %}<div><dt>{{ label }} 분포가 목표와 벌어진 정도 (카이제곱)</dt><dd>{{ '%.2f' | format(stat) }}</dd></div>{% endif %}
-          {% endfor %}
-          {% endif %}
-        </dl>
-        {% if not validation.passed %}
-        <ul class="failures">{% for key, count in validation.violations.items() if count %}
-          <li>{{ key }} · {{ count }}건</li>{% endfor %}</ul>
-        {% endif %}
-        {% else %}<p class="empty">측정 전</p>{% endif %}
-      </div>
-    </div>
-  </details>
+  </div>
 </section>
 {% endblock %}

@@ -46,11 +46,12 @@ nav a { color: var(--muted); border-radius: .35rem; font-size: .9rem; padding: .
 nav a[aria-current] { color: var(--accent); background: var(--tint); font-weight: 700; }
 main { padding-block: clamp(1.7rem, 5vw, 4rem) 4rem; }
 .intro { border-bottom: 1px solid var(--line); padding-bottom: 1.4rem; margin-bottom: 1.8rem; }
-h1, h2, h3, p { margin: 0; }
+h1, h2, h3, h4, p { margin: 0; }
 h1 { font-size: clamp(1.75rem, 4.25vw, 3.1rem); line-height: 1.22; letter-spacing: -.045em; }
 h2 { font-size: 1.3rem; margin-bottom: .65rem; }
 h2 small { font-size: .85rem; color: var(--muted); font-weight: 500; margin-left: .35em; }
 h3 { font-size: 1.08rem; margin-bottom: .25rem; }
+h4 { font-size: 1rem; margin-bottom: .25rem; }
 p { color: var(--muted); }
 .intro p { margin-top: .65rem; }
 section + section { margin-top: 1.65rem; }
@@ -69,9 +70,35 @@ section + section { margin-top: 1.65rem; }
 .plot text { font-size: 15px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 .grid-line { stroke: var(--line); }
 .zero-line { stroke: var(--muted); stroke-dasharray: 4 3; }
-.profit-mean { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.plot-stroke { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.plot-dot, .bar-observed { fill: var(--accent); }
+.plot-stroke.alternate { stroke: var(--low); stroke-dasharray: 9 5; }
+.plot-dot.alternate { fill: var(--low); }
+.swatch.stroke { height: 0; background: none; border-top: 3px solid var(--accent); border-radius: 0; }
+.swatch.stroke.alternate { border-top: 3px dashed var(--low); }
+.swatch.outline, .bar-expected { background: none; fill: none; border: 1.5px solid var(--muted); stroke: var(--muted); }
+.auc-plot { max-width: 38rem; }
+.auc-plot .bar-observed { fill: var(--band); stroke: var(--accent); }
+.auc-reference { stroke: var(--text); stroke-width: 2; stroke-dasharray: 4 3; }
+.plot .marker-label { fill: var(--text); font-weight: 700; paint-order: stroke; stroke: var(--panel); stroke-width: 4; }
 .plot-note { padding-top: .3rem; }
-.plot-note strong { color: var(--text); margin-left: .35rem; }
+.plot-note strong { display: block; color: var(--text); }
+.section-note { margin-bottom: .75rem; }
+.subheading, .chart-group { margin-top: .85rem; }
+.limits-list { margin: 0; padding-left: 1.25rem; }
+.steps { list-style: none; margin: .85rem 0 0; padding: 0; display: grid; gap: .65rem; }
+.steps li { position: relative; padding: .35rem .65rem; background: var(--tint); border-radius: .35rem; font-size: .9rem; }
+.steps li + li::before {
+  content: "";
+  position: absolute;
+  top: -.52rem;
+  left: .95rem;
+  width: .3rem;
+  height: .3rem;
+  border: solid var(--accent);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
 .table-scroll { overflow-x: auto; margin-top: .6rem; }
 table { width: 100%; border-collapse: collapse; font-size: .9rem; font-variant-numeric: tabular-nums; }
 th, td { padding: .42rem .55rem; border-bottom: 1px solid var(--line); text-align: left; }
@@ -114,7 +141,7 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   .grid, .simulation-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; list-style: none; margin: 0; padding: 0; }
+.tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .8rem; list-style: none; margin: 0; padding: 0; }
 .tile { display: flex; flex-direction: column; gap: .3rem; min-width: 0; padding: 1rem 1.1rem; background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: .65rem; }
 .tile-alert { border-top-color: var(--low); }
 .tile-label { color: var(--muted); font-size: .88rem; font-weight: 650; }
@@ -132,5 +159,8 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .notices-list li:last-child { border-bottom: 0; }
 .notices-list span { display: block; margin-left: 0; }
 
-@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .plot text { font-size: 17px; }
+}
 @media (max-width: 480px) { .tiles { grid-template-columns: minmax(0, 1fr); } }

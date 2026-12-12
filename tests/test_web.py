@@ -19,7 +19,11 @@ def test_pages_and_security_headers_without_results(workdir, monkeypatch):
             assert response.headers['X-Content-Type-Options'] == 'nosniff'
             assert response.headers['Referrer-Policy'] == 'no-referrer'
             assert 'Set-Cookie' not in response.headers
-        assert '측정 전' in client.get('/').text
+        dashboard = client.get('/')
+        assert dashboard.status_code == 200
+        assert '측정 전' in dashboard.text
+        assert '어떻게 막나' in dashboard.text
+        assert '<svg' not in dashboard.text
         assert '등록된 서비스가 없습니다.' in client.get('/privacy').text
         assert client.post('/').status_code == 405
 
@@ -27,7 +31,15 @@ def test_pages_and_security_headers_without_results(workdir, monkeypatch):
 def test_aggregate_charts_and_privacy_links(workdir, monkeypatch):
     monkeypatch.setattr(web, 'RESULTS', workdir)
     monkeypatch.setattr(web, 'CONFIGS', workdir)
-    simulate(workdir / 'simulation.json', n=100)
+    simulation = simulate(workdir / 'simulation.json', n=100)
+    write_json(workdir / 'distinguish.json', {'scores': {
+        'a_to_b': {'logistic': {'auc': 0.5}},
+        'variant_to_variant': {'hist_gradient_boosting': {'auc': 0.75}},
+    }})
+    write_json(workdir / 'validation.json', {'chi_square': {
+        'sido': {'groups': [{'group': '서울특별시', 'observed': 3, 'expected': 4}]},
+        'age': {'groups': [{'group': age, 'observed': 1, 'expected': 2} for age in (20, 21)]},
+    }})
     write_json(workdir / 'official_services.json', [
         {'name': '서비스 <예시>', 'url': 'https://example.org'},
         {'name': '잘못된 주소', 'url': 'javascript:void(0)'},
@@ -35,11 +47,60 @@ def test_aggregate_charts_and_privacy_links(workdir, monkeypatch):
     with TestClient(web.app) as client:
         response = client.get('/')
         assert response.status_code == 200
-        assert '<polygon class="profit-band"' in response.text
-        assert '<rect class="bar-low"' in response.text
+        page = response.text
+        titles = ('한눈에 보기', '어떻게 막나', '지금 상황', '효과', '가짜의 품질', '만드는 속도', '한계')
+        positions = [page.index(f'>{title}</h2>') for title in titles]
+        assert positions == sorted(positions)
+        assert '변형 묶음으로 배우고 시험' in page
+        assert '20대 · 실제 2건 · 기대 4건' in page
+        assert '손익분기' in page
+        baseline = simulation['sweep'][0]['mean']
+        reduction = (baseline - simulation['reference']['mean']) / baseline
+        assert f'{reduction:.1%} 감소' in page
+        for chart in ('profit', 'profit-chance', 'strategies', 'cross-check', 'decoy-chance',
+                      'sensitivity', 'auc', 'region', 'age'):
+            assert f'role="img" aria-labelledby="{chart}-title {chart}-desc" viewBox=' in page
+            assert f'<title id="{chart}-title">' in page
+            assert f'<desc id="{chart}-desc">' in page
+        assert '<polygon class="profit-band"' in page
+        assert '<rect class="bar-low"' in page
+        assert '<polyline class="plot-stroke alternate"' in page
+        assert '<line class="auc-reference"' in page
+        assert '<script' not in page
+        assert ' style=' not in page
         privacy = client.get('/privacy').text
         assert '서비스 &lt;예시&gt;' in privacy
         assert '잘못된 주소' not in privacy
+
+
+def test_dashboard_renders_only_available_values(workdir, monkeypatch):
+    monkeypatch.setattr(web, 'RESULTS', workdir)
+    write_json(workdir / 'simulation.json', {
+        'sweep': [{'rate': 0, 'mean': 5}, {'rate': 0.5, 'probability_positive': 0}],
+        'reference': {'rate': 0.25, 'mean': 4},
+        'cross_check_sensitivity': [
+            {'X': 0, 'break_even_rate': 0}, {'X': 0.5, 'break_even_rate': '없음'},
+            {'X': 1, 'break_even_rate': 0.75},
+        ],
+        'sensitivity': [{'parameter': 'm', 'low_change': 0}],
+    })
+    write_json(workdir / 'distinguish.json', {'threshold': 0.5})
+    write_json(workdir / 'validation.json', {'chi_square': {'sido': {'statistic': 0}}, 'rows': 0})
+    write_json(workdir / 'benchmark.json', {'seconds': 0})
+    with TestClient(web.app) as client:
+        response = client.get('/')
+    assert response.status_code == 200
+    page = response.text
+    for chart in ('profit', 'profit-chance', 'cross-check'):
+        assert f'id="{chart}-title"' in page
+    for chart in ('strategies', 'decoy-chance', 'sensitivity', 'auc', 'region', 'age'):
+        assert f'id="{chart}-title"' not in page
+    cross_plot = page.split('<title id="cross-check-title">', 1)[1].split('</svg>', 1)[0]
+    assert cross_plot.count('<circle') == 2
+    assert '<polyline' not in cross_plot
+    assert '계산 범위 안에 없음' in page
+    assert '20.0% 감소' not in page
+    assert '0.00초' in page
 
 
 def test_operations_panels_without_results(workdir, monkeypatch):
