@@ -145,6 +145,8 @@ python -m mud.generator --dataset service-sample --service-domain mail.example
 
 같은 시드와 설정으로 생성 파일을 다시 만들어 대조할 수 있습니다. `realistic` 전화번호는 기본으로 국내 010 이동전화 배정 범위 밖의 국번(`010-1XXX-XXXX`)을 씁니다. 이전 대역으로 만든 자료를 재현하거나 이어 쓸 때는 `--phone-block legacy`를 지정합니다. 숫자로만 된 계좌번호는 실제 계좌와 겹칠 수 있습니다. [파일 대조 명령과 번호 사용 범위](SECURITY.md)를 참고하세요.
 
+지어낸 시도·시군구·국번·식별번호 체계로 시험하려면 `--world configs/worlds/fictional_a.json`을 생성·검증 명령에 함께 붙입니다. 가상 세계의 구성과 측정 결과는 [docs/WORLDS.md](docs/WORLDS.md)에 있습니다.
+
 ## 만들어지는 기록의 모양
 
 | 이름 | 성별 | 생년월일 | 가린 번호 | 지역 | 전화 | 이메일 | 계좌 | 비밀번호 |

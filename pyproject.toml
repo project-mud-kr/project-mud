@@ -20,4 +20,4 @@ dependencies = {file = ["requirements.txt"]}
 
 [tool.setuptools.package-data]
 mud = ["static/*", "templates/*"]
-configs = ["*.json", "profiles/*.json", "honeywords_en.txt"]
+configs = ["*.json", "profiles/*.json", "worlds/*.json", "honeywords_en.txt"]

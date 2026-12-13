@@ -1,6 +1,7 @@
 import argparse
 import re
 import sys
+from pathlib import Path
 
 from .storage import DATA, RESULTS, read_json
 
@@ -38,11 +39,14 @@ def main(argv=None):
                      help='realistic: 실제 자료처럼 보이는 값, marked: TEST 표식이 붙은 교육용 값')
     gen.add_argument('--service-domain', help='이메일에 쓸 서비스 도메인(기본 example.com)')
     gen.add_argument('--public-mail-share', type=float, help='이전 메일 도메인 분포를 섞는 비율 0~1(기본 0)')
-    gen.add_argument('--phone-block', choices=('offrange', 'legacy'),
-                     help='전화 대역. offrange(기본): 이동전화 배정 범위 밖 국번, legacy: 이전 대역')
+    gen.add_argument('--phone-block', choices=('offrange', 'legacy', 'real', 'decoy'),
+                     help='전화 대역. offrange(기본): 이동전화 배정 범위 밖 국번, legacy: 이전 대역. '
+                          '가상 세계에서는 real(기본) 또는 decoy')
+    gen.add_argument('--world', type=Path, help='가상 세계 설정 JSON (예: configs/worlds/fictional_a.json)')
 
     check = commands.add_parser('validate', help='데이터 검증 및 집계')
     check.add_argument('--dataset', type=_dataset_name, default='sample')
+    check.add_argument('--world', type=Path, help='생성 때 쓴 가상 세계 설정 JSON')
 
     experiment = commands.add_parser('distinguish', help='생성기 간 구별 실험')
     experiment.add_argument('--train-rows', type=int, default=8_000, help='학습 집단별 표본 수')
@@ -68,12 +72,13 @@ def main(argv=None):
             report = generate(DATA / args.dataset, rows=args.rows, chunk_size=args.chunk_size,
                               seed=args.seed, workers=args.workers, output_format=args.format, method=args.method,
                               style=args.style, service_domain=args.service_domain,
-                              public_mail_share=args.public_mail_share, phone_block=args.phone_block)
+                              public_mail_share=args.public_mail_share, phone_block=args.phone_block,
+                              world=args.world)
             print(f"{report['rows']:,}행 · 새 청크 {report['written_chunks']}개 · 재사용 {report['reused_chunks']}개")
         elif args.command == 'validate':
             from .validator import validate
 
-            report = validate(DATA / args.dataset, RESULTS / 'validation.json')
+            report = validate(DATA / args.dataset, RESULTS / 'validation.json', world=args.world)
             failures = {key: count for key, count in report['violations'].items() if count}
             print(f"{report['rows']:,}행 · " + (f'검증 실패 {failures}' if failures else '검증 통과'))
             return int(not report['passed'])

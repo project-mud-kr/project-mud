@@ -228,3 +228,12 @@ def test_world_column_auc(tables, world):
         cases[name] = {'real_phone_block': real_block, 'decoy_phone_block': decoy_block, 'auc': auc}
     assert all(value < 0.6 for value in cases['fictional_same_band']['auc'].values())
     write_json(RESULTS / 'worlds_auc.json', {'rows_per_role': ROWS, 'train_rows_per_role': ROWS // 2, 'cases': cases})
+
+def test_cli_generate_and_validate_with_world(tmp_path, monkeypatch):
+    from mud import __main__ as cli
+
+    monkeypatch.setattr(cli, 'DATA', tmp_path)
+    monkeypatch.setattr(cli, 'RESULTS', tmp_path / 'results')
+    assert cli.main(['generate', '--dataset', 'world', '--rows', '20', '--world', str(WORLD_PATH)]) == 0
+    assert cli.main(['validate', '--dataset', 'world', '--world', str(WORLD_PATH)]) == 0
+    assert cli.main(['validate', '--dataset', 'world']) == 1
