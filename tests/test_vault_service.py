@@ -75,6 +75,7 @@ def test_lookup_and_open_row_return_original(service):
 
 def test_decoy_and_rate_responses_follow_vault_contract(service):
     client, instance, real_number, decoy_number = service
+    instance.honey_hit_rate = 1
     real = instance._row(real_number)
     decoy = instance._row(decoy_number)
     suspect = credentials(instance, "미끼에 닿은 업무")

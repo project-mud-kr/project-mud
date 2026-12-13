@@ -1,6 +1,7 @@
 from datetime import date
 import io
 import json
+from pathlib import Path
 from random import Random
 import re
 import secrets
@@ -18,6 +19,20 @@ def private_workspace(tmp_path, monkeypatch):
     monkeypatch.setenv("MUD_HMAC_KEY", secrets.token_hex(32))
     monkeypatch.delenv("MUD_CANARY_DOMAIN", raising=False)
     monkeypatch.delenv("MUD_PUBLIC_BASE", raising=False)
+
+
+def test_default_seed_uses_private_key(capsys):
+    assert canary.main(["make", "first", "--n", "1"]) == 0
+    cli_path = Path(capsys.readouterr().out.strip())
+
+    def person(path):
+        row = json.loads(path.read_text(encoding="utf-8"))["records"][0]
+        del row["email"]
+        return row
+
+    first = person(cli_path)
+    assert first == person(canary.make_set("second", 1))
+    assert first != person(canary.make_set("explicit", 1, 141))
 
 
 def test_set_links_mail_lookup_and_export(monkeypatch):

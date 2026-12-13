@@ -96,13 +96,13 @@ def _public_base() -> str:
 
 
 def make_set(
-    placement: str, n: int = 20, seed: int = 141, *,
+    placement: str, n: int = 20, seed: int | None = None, *,
     include_link: bool = False, notice: bool = True, style: str = "realistic", persist_tokens: bool = True,
 ) -> Path:
     """미끼 세트를 만들고 반입할 JSON 파일의 경로를 돌려준다."""
     if type(n) is not int or not 1 <= n <= MAX_RECORDS:
         raise ValueError(f"건수는 1~{MAX_RECORDS}여야 합니다.")
-    if type(seed) is not int or seed < 0:
+    if seed is not None and (type(seed) is not int or seed < 0):
         raise ValueError("시드는 0 이상의 정수여야 합니다.")
     if not _PLACEMENT.fullmatch(placement):
         raise ValueError("배치 이름은 영문자나 숫자로 시작하고 영문자·숫자·-·_만 64자까지 씁니다.")
@@ -110,6 +110,8 @@ def make_set(
     domains = _domains()
     base = _public_base() if include_link else None
     key = get_hmac_key()
+    if seed is None:
+        seed = int(_digest(key, "canary seed"), 16)
     records = sample_chunk(n, 0, seed, read_json(DISTRIBUTIONS), style=style).to_dicts()
     store = HoneytokenStore()
     issued = []
@@ -358,7 +360,7 @@ def main(argv=None) -> int:
     make = commands.add_parser("make", help="미끼 기록을 만듭니다.")
     make.add_argument("placement")
     make.add_argument("--n", type=int, default=20)
-    make.add_argument("--seed", type=int, default=141)
+    make.add_argument("--seed", type=int, help="시험에서 같은 인물 정보를 다시 만들 때 지정합니다.")
     make.add_argument("--include-link", action="store_true")
     make.add_argument("--no-notice", action="store_true")
     find = commands.add_parser("lookup", help="수신 주소나 토큰으로 배치를 찾습니다.")

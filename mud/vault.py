@@ -1,13 +1,12 @@
 """분리한 금고에서 묶음의 값 한 행을 연다."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import closing, contextmanager
 import csv
 import hashlib
 import hmac
-from io import StringIO
-from itertools import islice
+from itertools import count, islice
 import json
 import math
 import os
@@ -27,7 +26,7 @@ from .storage import DATA
 
 CONTACTS = ("phone", "account")
 FORMAT = "mud-vault"
-KEY_NAMES = ("row", "index", "mark", "honey", "audit", "checker")
+KEY_NAMES = ("row", "index", "mark", "honey", "audit", "checker", "pool")
 KEY_FILE = "keys.bin"
 LOG = "audit.jsonl"
 DATABASE = "state.sqlite3"
@@ -123,17 +122,20 @@ def _staged(path):
         temporary.unlink(missing_ok=True)
 
 
-def initialize(root, share_dir, *, shares=3, need=2):
+def initialize(root, share_dir, *, shares=3, need=2, pool_key=None):
     """새 금고와 별도 폴더에 나눠 줄 내보내기 조각을 만든다."""
     root, share_dir = Path(root), Path(share_dir)
     a, b = root.resolve(), share_dir.resolve()
     if a == b or a in b.parents or b in a.parents:
         raise ValueError("금고와 조각에는 서로 분리된 폴더가 필요합니다.")
+    if pool_key is not None and (not isinstance(pool_key, bytes) or len(pool_key) != 32):
+        raise ValueError("공통 미끼 키의 길이를 확인하세요.")
     master = secrets.token_bytes(32)
     export_key = _mac(master, b"export")
     pieces = _split(export_key, shares, need)
     commitment = _mac(export_key, b"vault-export")
-    keys = b"".join(_mac(master, name.encode("ascii")) for name in KEY_NAMES)
+    keys = b"".join(_mac(master, name.encode("ascii")) for name in KEY_NAMES[:-1])
+    keys += _mac(master, b"pool") if pool_key is None else pool_key
     created_dirs, created_files = [], []
     try:
         for folder in (root, share_dir):
@@ -167,14 +169,22 @@ def _read_csv(path, *, empty=False):
     return columns, rows
 
 
-def _generated(spec, profile, columns, count, seed):
-    if not count:
-        return []
-    from .generator import sample_chunk
+def _marker_count(core_count):
+    return max(1, math.ceil(core_count * 0.03)) if core_count else 0
 
-    source = profile.generate(count, seed) if profile else sample_chunk(count, 0, seed, spec)
-    return [dict(zip(columns, row, strict=True))
-            for row in csv.reader(StringIO(source.select(columns).write_csv(include_header=False), newline=""))]
+
+def _select_decoys(candidates, size, identity, excluded, allowed=lambda row: True):
+    if not size:
+        return []
+    records = []
+    for row in islice(candidates, size * 64):
+        tags = {(name, honeycheck.normalize(row[name])) for name in identity}
+        if tags.isdisjoint(excluded) and allowed(row):
+            excluded.update(tags)
+            records.append(row)
+            if len(records) == size:
+                return records
+    raise ValueError("겹치지 않는 미끼 식별값을 충분히 만들 수 없습니다.")
 
 
 def _positions(key, salt, total, real_count):
@@ -206,16 +216,25 @@ class Vault:
     """금고 비밀과 별도 보관한 묶음을 연결한다. 요청마다 한 건을 처리한다."""
 
     def __init__(self, root, bundle=None, *, profile=None, per_minute=60, per_day=5_000,
-                 miss_threshold=20, miss_window=600, clock=time, response_floor=0.010):
+                 miss_threshold=20, miss_window=600, clock=time, response_floor=0.010,
+                 honey_hit_rate=None):
         if (min(per_minute, per_day, miss_threshold) < 1 or not math.isfinite(miss_window)
                 or miss_window <= 0 or not math.isfinite(response_floor) or response_floor < 0):
             raise ValueError("조회 한도와 시간 설정을 확인하세요.")
+        if honey_hit_rate is None:
+            honey_hit_rate = float(os.getenv("MUD_VAULT_HONEY_HIT_RATE", "0.5"))
+        if not 0 <= honey_hit_rate <= 1:
+            raise ValueError("속임 조회 적중률은 0 이상 1 이하여야 합니다.")
+        self.honey_hit_rate = honey_hit_rate
         self.root = Path(root)
         content = (self.root / KEY_FILE).read_bytes()
-        if len(content) != 33 + 32 * len(KEY_NAMES) or content[0] < 2:
+        if len(content) not in (33 + 32 * (len(KEY_NAMES) - 1), 33 + 32 * len(KEY_NAMES)) or content[0] < 2:
             raise ValueError("금고 키 파일의 형식을 확인하세요.")
         self.need, self._commitment = content[0], content[1:33]
-        self._keys = dict(zip(KEY_NAMES, (content[i:i + 32] for i in range(33, len(content), 32)), strict=True))
+        self._keys = dict(zip(KEY_NAMES, (content[i:i + 32] for i in range(33, len(content), 32))))
+        if "pool" not in self._keys:
+            # 예전 금고도 처음 만든 키에서 같은 공통 미끼를 얻는다.
+            self._keys["pool"] = _mac(self._keys["mark"], b"pool")
         if not (self.root / DATABASE).is_file() or not (self.root / LOG).is_file():
             raise ValueError("금고의 상태 파일을 확인하세요.")
         self.clock, self.per_minute, self.per_day = clock, per_minute, per_day
@@ -249,14 +268,15 @@ class Vault:
         columns = [name for name in names if name not in drop_columns]
         table = (profile or lite.DISTRIBUTIONS).read_bytes()
         spec, digest = lite.snapshot(table)
-        model = None
         if profile is not None:
             from .profiles import Profile
 
-            model = Profile(spec)
-        identity = [name for name in CONTACTS if not model and name in columns]
+            Profile(spec)
+        identity = [name for name in CONTACTS if profile is None and name in columns]
         real_count = len(originals)
-        fake_count = math.ceil(real_count * fake_ratio)
+        core_count = math.ceil(real_count * fake_ratio)
+        marker_count = _marker_count(core_count)
+        fake_count = core_count + marker_count
         phone_block = "legacy"
         if "phone" in identity:
             blocks = {"offrange" if row["phone"].startswith("010-1") else "legacy" for row in originals}
@@ -275,18 +295,15 @@ class Vault:
             header["phone_block"] = phone_block
         genuine = _positions(self._keys["mark"], salt, total, real_count)
         excluded = {(name, honeycheck.normalize(row[name])) for row in originals for name in identity}
-        fakes = []
-        for _ in range(10):
-            missing = fake_count - len(fakes)
-            if not missing:
-                break
-            for row in _generated(spec, model, columns, missing, secrets.randbits(256)):
-                tags = {(name, honeycheck.normalize(row[name])) for name in identity}
-                if not excluded.intersection(tags):
-                    fakes.append(row)
-                    excluded.update(tags)
-        if len(fakes) != fake_count:
-            raise ValueError("겹치지 않는 미끼 식별값을 충분히 만들 수 없습니다.")
+        decoy_layout = (combokey.RowLayout(spec, columns, False, phone_block=lite.phone_settings(spec))
+                        if "phone" in identity else layout)
+        core = _select_decoys(self._pool_rows(decoy_layout), core_count, identity, excluded)
+        marker_seed = _mac(self._keys["pool"], b"copy marker", salt)
+        markers = _select_decoys(lite.rows(decoy_layout, marker_seed), marker_count, identity, excluded)
+        fakes = core + markers
+        random.Random(_mac(self._keys["mark"], b"copy order", salt)).shuffle(fakes)
+        reserved_tags = {_tag(index_key, name, value) for name, value in excluded}
+        written_tags = set()
         real_iter, fake_iter = iter(originals), iter(fakes)
         with _staged(out) as temporary:
             digest = hashlib.sha256()
@@ -302,7 +319,14 @@ class Vault:
                 for number in range(total):
                     row = next(real_iter if number in genuine else fake_iter)
                     key = _row_key(self._keys["row"], salt, number)
-                    write(b"".join(_tag(index_key, name, row[name]) for name in identity))
+                    for name in identity:
+                        tag = _tag(index_key, name, row[name])
+                        if tag in written_tags:
+                            tag = secrets.token_bytes(16)
+                            while tag in reserved_tags or tag in written_tags:
+                                tag = secrets.token_bytes(16)
+                        write(tag)
+                        written_tags.add(tag)
                     try:
                         write(combokey.encode_row(layout, key, number, row))
                     except combokey.Unsupported:
@@ -323,8 +347,10 @@ class Vault:
                     if copy_label is not None:
                         genuine_tags = {_trace_tag(self._keys["index"], salt, columns, row, CONTACTS)
                                         for row in originals}
+                        genuine_tags.update(_trace_tag(self._keys["index"], salt, columns, row, CONTACTS)
+                                            for row in core)
                         db.executemany("INSERT OR IGNORE INTO traces VALUES (?, ?)", (
-                            (salt.hex(), tag) for row in fakes
+                            (salt.hex(), tag) for row in markers
                             if (tag := _trace_tag(self._keys["index"], salt, columns, row, CONTACTS)) not in genuine_tags
                         ))
                     self._save_table(header["table_sha256"], table)
@@ -355,6 +381,7 @@ class Vault:
             salt = header["salt"]
             with self._transaction() as db:
                 record = db.execute("SELECT digest, real_count FROM copies WHERE salt = ?", (salt,)).fetchone()
+                db.execute("CREATE TABLE IF NOT EXISTS virtual_people (tag TEXT PRIMARY KEY, row BLOB) WITHOUT ROWID")
             if record is None:
                 raise ValueError("이 금고에서 만든 묶음을 지정하세요.")
             payload = stream.read()
@@ -382,6 +409,10 @@ class Vault:
         self._layout = combokey.RowLayout(spec, self.columns, header["model"] == "profile", phone_block=phone_block)
         self._decoy_layout = (combokey.RowLayout(spec, self.columns, False, phone_block=lite.phone_settings(spec))
                               if "phone" in self.identity else self._layout)
+        self._virtual_layout = (combokey.RowLayout(spec, self.columns, False, phone_block="both")
+                                if "phone" in self.identity else self._layout)
+        # 같은 분포표와 열을 쓰는 묶음은 대장의 인물을 공유한다.
+        self._virtual_shape = hashlib.sha256(_json([digest, sorted(self.columns), self.identity])).hexdigest()
         self._payload, self._total, self._real_count = payload, header["rows"], record[1]
         self._salt = bytes.fromhex(salt)
         self._real = _positions(self._keys["mark"], self._salt, self._total, self._real_count)
@@ -531,24 +562,63 @@ class Vault:
                 return True
         return False
 
-    def _synthetic(self, caller, kind, column, value, number):
-        request = _json([caller, kind, column, value, number])
-        seed = _mac(self._keys["honey"], self._salt, request)
+    def _virtual_tag(self, column, value):
+        tag = honeycheck.identifier_digest(self._keys["honey"], column, value)
+        return f"{self._virtual_shape}:{tag}"
+
+    def _virtual_person(self, db, kind, column, value, number):
+        echo = {}
+        key = self._keys["honey"]
+        if kind == "lookup":
+            if not self._echo(column, value, echo):
+                return None, None
+            tag = self._virtual_tag(column, value)
+        else:
+            tag = _mac(key, b"virtual number", self._salt, _json(number)).hex()
+
+        stored = db.execute("SELECT row FROM virtual_people WHERE tag = ?", (tag,)).fetchone()
+        if stored is not None:
+            if stored[0] is None:
+                return None, None
+            nonce, echoed, payload = stored[0][:16], stored[0][16], stored[0][17:]
+            cells = combokey.decode_row(self._virtual_layout, _mac(key, b"virtual data", nonce), 0, payload)
+            return dict(zip(self.columns, cells, strict=True)), CONTACTS[echoed - 1] if echoed else None
+
+        if kind == "lookup":
+            draw = _mac(key, b"virtual hit", honeycheck.normalize(value).encode("utf-8"))
+            if int.from_bytes(draw[:8], "big") >= self.honey_hit_rate * (1 << 64):
+                db.execute("INSERT INTO virtual_people VALUES (?, NULL)", (tag,))
+                return None, None
+
+        seed = _mac(key, b"virtual seed", tag.encode("ascii"))
         for row in islice(lite.rows(self._decoy_layout, seed), 64):
-            echoed = self._echo(column, value, row)
-            candidates = [name for name in self.identity if not (echoed and name == column)]
-            if all(self._find(name, row[name]) is None for name in candidates):
-                canary = candidates[int.from_bytes(seed[1:3]) % len(candidates)] if candidates else None
-                return row, canary if seed[0] < 64 else None
+            others = [name for name in self.identity if name not in echo]
+            if any(self._find(name, row[name]) is not None for name in others):
+                continue
+            aliases = [self._virtual_tag(name, row[name]) for name in others]
+            if any(db.execute("SELECT 1 FROM virtual_people WHERE tag = ?", (alias,)).fetchone()
+                   for alias in aliases):
+                continue
+            row.update(echo)
+            nonce = secrets.token_bytes(16)
+            echoed = CONTACTS.index(column) + 1 if echo else 0
+            payload = combokey.encode_row(self._virtual_layout, _mac(key, b"virtual data", nonce), 0, row)
+            # 조회에 들어온 값은 평문으로 남기지 않는다.
+            encoded = nonce + bytes([echoed]) + payload
+            db.executemany("INSERT INTO virtual_people VALUES (?, ?)",
+                           ((alias, encoded) for alias in (tag, *aliases)))
+            return row, column if echo else None
         raise ValueError("묶음과 겹치지 않는 합성 식별값을 만들 수 없습니다.")
 
+    def _decoy_fields(self):
+        if self.bundle is not None:
+            return self._decoy_layout, self.identity
+        spec, _ = combokey._settings(None)
+        layout = combokey.RowLayout(spec, lite.CUSTOMER_COLUMNS, False, phone_block=lite.phone_settings(spec))
+        return layout, CONTACTS
+
     def _decoy_rows(self, seed, count):
-        if self.bundle is None:
-            spec, _ = combokey._settings(None)
-            layout = combokey.RowLayout(spec, lite.CUSTOMER_COLUMNS, False, phone_block=lite.phone_settings(spec))
-            identity = CONTACTS
-        else:
-            layout, identity = self._decoy_layout, self.identity
+        layout, identity = self._decoy_fields()
         records = []
         for row in islice(lite.rows(layout, seed), count * 64):
             if self.bundle is None or all(self._find(name, row[name]) is None for name in identity):
@@ -557,11 +627,15 @@ class Vault:
                     return records, identity
         raise ValueError("묶음과 겹치지 않는 합성 식별값을 만들 수 없습니다.")
 
+    def _pool_rows(self, layout):
+        for index in count():
+            yield next(lite.rows(layout, _row_key(self._keys["pool"], b"", index)))
+
     def _register_decoys(self, db, records, identity, scope):
         now = self.clock()
         db.executemany("INSERT OR IGNORE INTO canaries VALUES (?, ?, ?)", (
             (honeycheck.identifier_digest(self._keys["checker"], name, row[name]), scope, now)
-            for row in records[::4] for name in identity
+            for row in records for name in identity
         ))
 
     def decoy_records(self, seed, count, *, scope=None):
@@ -573,7 +647,7 @@ class Vault:
         records, identity = self._decoy_rows(draw, count)
         label = _mac(self._keys["checker"], b"gate", scope if scope is not None else seed).hex()
         with self._transaction() as db:
-            self._register_decoys(db, records, identity, label)
+            self._register_decoys(db, records[::4], identity, label)
         return records
 
     def plant_decoy(self, out, count):
@@ -582,14 +656,25 @@ class Vault:
             raise ValueError("합성 행 수는 양의 정수여야 합니다.")
         out = self._output_path(out)
         seed = secrets.token_bytes(32)
-        records, identity = self._decoy_rows(seed, count)
+        layout, identity = self._decoy_fields()
+        excluded = set()
+        core = _select_decoys(
+            self._pool_rows(layout), count, identity, excluded,
+            lambda row: self.bundle is None or all(self._find(name, row[name]) not in self._real for name in identity),
+        )
+        markers = _select_decoys(
+            lite.rows(layout, seed), _marker_count(count), identity, excluded,
+            lambda row: self.bundle is None or all(self._find(name, row[name]) is None for name in identity),
+        )
+        records = core + markers
+        random.Random(seed).shuffle(records)
         published = False
         with _staged(out) as temporary:
             _write_rows(temporary, records[0], records)
             try:
                 with self._transaction() as db:
                     scope = _mac(self._keys["checker"], b"plant", seed).hex()
-                    self._register_decoys(db, records, identity, scope)
+                    self._register_decoys(db, records[::4] + markers, identity, scope)
                     os.link(temporary, out)
                     published = True
             except BaseException:
@@ -605,17 +690,19 @@ class Vault:
         found = position is not None and 0 <= position < self._total
         genuine = found and position in self._real
         real_row = self._row(position if found else 0)
-        fake_row, canary = self._synthetic(scope, kind, column, value, number)
         with self._transaction() as db:
             now = self.clock()
             minute, day, misses = self._counts(db, scope, now)
             honey = db.execute("SELECT 1 FROM modes WHERE caller IN ('', ?) LIMIT 1", (scope,)).fetchone()
             response = None
             if honey:
-                result, response = "synthetic", fake_row
-                if canary:
-                    tag = honeycheck.identifier_digest(self._keys["checker"], canary, fake_row[canary])
-                    db.execute("INSERT OR IGNORE INTO canaries VALUES (?, ?, ?)", (tag, scope, now))
+                result = "synthetic"
+                response, echoed = self._virtual_person(db, kind, column, value, number)
+                if response is not None:
+                    db.executemany("INSERT OR IGNORE INTO canaries VALUES (?, ?, ?)", (
+                        (honeycheck.identifier_digest(self._keys["checker"], name, response[name]), scope, now)
+                        for name in self.identity if name != echoed
+                    ))
             elif minute >= self.per_minute or day >= self.per_day:
                 self._enter(db, now, scope, "rate")
                 result = "denied"
@@ -720,13 +807,14 @@ def _write_rows(path, columns, rows):
         os.fsync(stream.fileno())
 
 
-def rotate(root, share_dir, source, out, *, shares=3, need=2, **options):
-    """새 폴더에 키와 조각을 만들고 새 미끼로 다시 묶는다."""
+def rotate(root, share_dir, source, out, *, previous=None, shares=3, need=2, **options):
+    """새 폴더에 키와 조각을 만들고 기존 공통 미끼를 이어 쓴다."""
     if Path(out).exists():
         raise ValueError("새 묶음 파일 이름을 지정하세요.")
     if not Path(source).is_file():
         raise ValueError("다시 묶을 원본 CSV를 지정하세요.")
-    initialize(root, share_dir, shares=shares, need=need)
+    pool_key = Vault(previous)._keys["pool"] if previous is not None else None
+    initialize(root, share_dir, shares=shares, need=need, pool_key=pool_key)
     return Vault(root).seal(source, out, **options)
 
 
@@ -777,6 +865,36 @@ def _public_auc(vault):
     model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=500, random_state=141))
     model.fit(x_train, y_train)
     return float(roc_auc_score(y_test, model.predict_proba(x_test)[:, 1]))
+
+
+def _legacy_column_auc(originals, decoys):
+    import polars as pl
+    from sklearn.metrics import roc_auc_score
+
+    # 운영 대역의 가운데 자리만 뽑고 끝자리는 가린다.
+    rng = random.Random(141)
+    low, high = lite.PHONE_MIDDLES["legacy"]
+    count = originals.height
+    legacy = originals.with_columns(
+        pl.Series("phone", [f"010-{rng.randrange(low, high):04d}-****" for _ in range(count)])
+    )
+    fields = {
+        "phone": pl.col("phone").str.starts_with("010-1"),
+        "account": pl.col("account").str.replace_all(r"[0-9]", "*"),
+        "birth_date": pl.col("birth_date").dt.year(),
+    }
+    split = count // 2
+    labels = [1] * (count - split) + [0] * (count - split)
+    scores = {}
+    for name in legacy.columns:
+        field = fields.get(name, pl.col(name))
+        real, fake = (frame.select(field).to_series().to_list() for frame in (legacy, decoys))
+        real_counts, fake_counts = Counter(real[:split]), Counter(fake[:split])
+        # 앞 절반에서 각 값의 비중을 배우고 뒤 절반에서 판별력을 잰다.
+        probabilities = [(real_counts[value] + 1) / (real_counts[value] + fake_counts[value] + 2)
+                         for value in real[split:] + fake[split:]]
+        scores[name] = float(roc_auc_score(labels, probabilities))
+    return scores
 
 
 def _alarm_trials(rows, rng, trials=2_000):
@@ -867,6 +985,7 @@ def selftest(rows=5_000):
             "real_rows": real, "decoy_rows": fakes, "roundtrip": straight,
             "bundle_only": {"plaintext_hits": plaintext_hits, "wrong_key_rows": len(wrong),
                             "format_errors": errors, "public_auc": public_auc, "content_auc": content_auc},
+            "legacy_column_auc": _legacy_column_auc(originals, comparison),
             "planted": {"phone_matches": sum(row["phone"] == planted["phone"] for row in wrong),
                         "account_matches": sum(row["account"] == planted["account"] for row in wrong),
                         "exact_matches": sum(row == planted for row in wrong)},
@@ -969,9 +1088,8 @@ def main(argv=None):
             options = dict(fake_ratio=args.fake_ratio, profile=args.profile, drop_columns=args.drop_columns,
                            copy_label=args.copy_label)
             if command == "rotate":
-                Vault(args.vault)
                 real, fakes, words = rotate(args.new_vault, args.share_dir, args.source, args.out,
-                                            shares=args.shares, need=args.need, **options)
+                                            previous=args.vault, shares=args.shares, need=args.need, **options)
             else:
                 real, fakes, words = Vault(args.vault).seal(args.source, args.out, **options)
             print(f"묶음을 만들었습니다. 원본 {real}행, 미끼 {fakes}행.")
