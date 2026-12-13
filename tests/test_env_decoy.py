@@ -139,7 +139,7 @@ def test_env_check_compares_every_stored_digest(workdir, monkeypatch):
 
 def test_whole_file_is_checked_against_real_formats(workdir):
     store = honeytoken.HoneytokenStore(workdir / "h.sqlite3")
-    for header in ("AKIAABCDEFGHIJKLMNOP", "token ghp_abc", "line\nsecond"):
+    for header in ("AKIAABCDEFGHIJKLMNOP", "token ghp_abc", "xoxe-1-abc", "line\nsecond"):
         with pytest.raises(ValueError):
             envdecoy.write_env(store, workdir / "x.env", header=header)
     assert not (workdir / "x.env").exists() and store.list_tokens() == []

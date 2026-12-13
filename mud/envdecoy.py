@@ -12,7 +12,7 @@ NAMES = ("API_KEY", "AUTH_TOKEN", "DB_PASSWORD")
 # 실제 서비스 키 형식(AWS·GitHub·Stripe·Slack·Google·GitLab·npm·Shopify·OpenAI류)이 들어 있으면 막는다.
 REAL_KEY = re.compile(
     r"(?i)(?:AKIA|ASIA|AGPA|AIDA|AROA)[0-9A-Z]{4}|gh[pousr]_|github_pat_|(?:sk|pk|rk)_(?:live|test)|"
-    r"sk-|xox[abprs]-|AIza|glpat-|npm_|shpat_|shpss_"
+    r"sk-|xox[a-z]-|AIza|glpat-|npm_|shpat_|shpss_"
 )
 MAIL_DOMAIN = "decoy-mail.example.test"
 LINK_BASE = "https://decoy-link.example.test"
