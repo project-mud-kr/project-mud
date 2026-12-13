@@ -417,6 +417,10 @@ class Gate:
             if cursor.rowcount == 0:
                 raise DecoyRateLimit("가짜 세션의 분당 요청 한도를 다 썼습니다.")
 
+    def reserve_decoy(self, seed):
+        """가짜 세션 요청 한 번을 분당 한도에 센다."""
+        self._reserve(seed)
+
     def decoy_records(self, seed, n, *, context=b""):
         """서버가 보관한 씨앗으로 합성 행을 만들고 일부 연락처를 미끼로 등록한다."""
         if type(seed) is not bytes or len(seed) != 32 or type(n) is not int or not 1 <= n <= self.max_export:

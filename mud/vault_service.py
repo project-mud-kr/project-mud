@@ -14,7 +14,8 @@ from time import perf_counter, sleep
 from typing import Annotated
 
 from .gate import DecoyRateLimit, Gate
-from .honeytoken import MissingHmacKey
+from .envdecoy import EnvDecoy
+from .honeytoken import HoneytokenStore, MissingHmacKey
 from .storage import DATA
 from .vault import DATABASE, Vault
 
@@ -76,17 +77,19 @@ async def _read_body(request, **fields):
     return data
 
 
-def create_app(vault, *, decoy_after_fails=0):
+def create_app(vault, *, decoy_after_fails=0, env_decoy_db=None):
     from fastapi import Depends, FastAPI, HTTPException, Request, Response
     from fastapi.concurrency import run_in_threadpool
 
     if type(decoy_after_fails) is not int or decoy_after_fails < 0:
         raise ValueError("토큰 실패 문턱은 0 이상의 정수여야 합니다.")
-    gate = None
-    if decoy_after_fails:
-        gate = Gate(vault.root / "service-gate", source_max_fails=decoy_after_fails,
+    gate = env = None
+    if decoy_after_fails or env_decoy_db is not None:
+        gate = Gate(vault.root / "service-gate", source_max_fails=decoy_after_fails or 20,
                     normal_per_minute=vault.per_minute, vault=vault, clock=vault.clock,
-                    decoy_on_lockout=True)
+                    decoy_on_lockout=bool(decoy_after_fails))
+    if env_decoy_db is not None:
+        env = EnvDecoy(HoneytokenStore(env_decoy_db), gate)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
     lock = Lock()
     database = vault.root / DATABASE
@@ -116,7 +119,12 @@ def create_app(vault, *, decoy_after_fails=0):
                 for name, stored in db.execute("SELECT name, token_hash FROM service_callers"):
                     if hmac.compare_digest(digest, stored):
                         caller = name
-            if gate is not None and request.client is not None:
+            if caller is None and env is not None and token:
+                # 가짜 키는 실패 횟수에 넣지 않고 곧바로 가짜 세션으로 돌린다.
+                seed = env.check(token)
+                if seed is not None:
+                    return None, seed
+            if decoy_after_fails and request.client is not None:
                 result = gate.attempt(ok=caller is not None, source=request.client.host)
                 if result.action == "decoy":
                     return None, result.decoy_seed
@@ -177,6 +185,8 @@ def main(argv=None):
     parser.add_argument("--allow-remote", action="store_true", help="내 컴퓨터 밖의 접속을 허용합니다.")
     parser.add_argument("--decoy-after-fails", type=int, default=0, metavar="N",
                         help="한 출처에서 토큰이 N번 틀렸을 때 가짜 행을 줍니다.")
+    parser.add_argument("--env-decoy-db", type=Path, metavar="DB",
+                        help="가짜 키를 등록한 허니토큰 DB. 이 키로 오면 가짜 행을 줍니다.")
     commands = parser.add_subparsers(dest="command")
     add = commands.add_parser("add-caller", help="호출자를 등록하고 토큰을 한 번 표시합니다.")
     add.add_argument("--vault-dir", type=Path, default=argparse.SUPPRESS,
@@ -205,7 +215,7 @@ def main(argv=None):
         parser.error("내 컴퓨터 밖의 주소에 묶으려면 --allow-remote를 함께 지정하세요.")
     try:
         app = create_app(Vault(args.vault_dir, args.store, profile=args.profile),
-                         decoy_after_fails=args.decoy_after_fails)
+                         decoy_after_fails=args.decoy_after_fails, env_decoy_db=args.env_decoy_db)
     except ImportError:
         parser.exit(1, "창구를 실행하려면 fastapi를 설치하세요.\n")
     except MissingHmacKey as error:

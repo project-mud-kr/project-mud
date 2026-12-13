@@ -62,9 +62,9 @@ class HoneytokenStore:
                 db.executescript(_SCHEMA)
             yield db
 
-    def issue(self, project: str, memo: str = "") -> tuple[int, str]:
+    def issue(self, project: str, memo: str = "", prefix: str = "") -> tuple[int, str]:
         key = get_hmac_key()
-        token = secrets.token_urlsafe(24)
+        token = prefix + secrets.token_urlsafe(24)
         digest = hmac.digest(key, token.encode("utf-8"), "sha256")
         with self._connect() as db:
             entry = db.execute(
@@ -187,6 +187,7 @@ class HoneytokenStore:
 
 
 def main(argv=None) -> int:
+    from . import envdecoy  # envdecoy가 이 모듈을 가져오므로 여기서 불러온다.
     parser = argparse.ArgumentParser(description="허니토큰을 관리합니다.")
     parser.add_argument("--db", type=Path, default=DEFAULT_DB, help="SQLite 파일 경로")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -197,6 +198,11 @@ def main(argv=None) -> int:
     revoke = commands.add_parser("revoke", help="발급 번호에 해당하는 토큰을 폐기합니다.")
     revoke.add_argument("id", type=int)
     commands.add_parser("list", help="관리용 목록을 출력합니다.")
+    env = commands.add_parser("env", help="가짜 키를 담은 .env 파일을 만듭니다.")
+    env.add_argument("--output", type=Path, default=Path(".env.decoy"))
+    env.add_argument("--prefix", default=envdecoy.DEFAULT_PREFIX, help="가짜 키 앞에 붙일 접두사")
+    env.add_argument("--header", default="", help="첫 줄에 넣을 주석 (기본: 없음)")
+    env.add_argument("--project", default="env-decoy")
     export = commands.add_parser("export", help="공개 집계 JSON을 저장합니다.")
     export.add_argument("--output", type=Path, default=DEFAULT_EXPORT)
     purge = commands.add_parser("purge", help="보존기간이 지난 감지를 삭제합니다.")
@@ -212,13 +218,16 @@ def main(argv=None) -> int:
             case "revoke":
                 if not store.revoke(args.id):
                     parser.exit(1, "해당 발급 번호를 찾을 수 없습니다.\n")
+            case "env":
+                ids = envdecoy.write_env(store, args.output, args.prefix, args.header, args.project)
+                print(json.dumps({"output": str(args.output), "ids": ids}))
             case "list":
                 print(json.dumps(store.list_tokens(), ensure_ascii=False, indent=2))
             case "export":
                 store.export(args.output)
             case "purge":
                 print(store.purge(args.days))
-    except (MissingHmacKey, ValueError) as error:
+    except (MissingHmacKey, ValueError, FileExistsError) as error:
         parser.exit(1, f"{error}\n")
     return 0
 

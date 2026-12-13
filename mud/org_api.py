@@ -31,6 +31,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 
 from . import canary, incident
 from .collector import NetworkDeadline
+from .gate import DecoyRateLimit
 from .honeytoken import HoneytokenStore, MissingHmacKey, get_hmac_key
 
 
@@ -262,23 +263,26 @@ class OrgStore:
             db.execute("INSERT INTO org_requests VALUES (?, ?)", (org["id"], now))
 
     def issue(self, org, request):
-        with self.connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            self._check_key(db, org)
-            day = datetime.now(UTC).date().isoformat()
-            used = db.execute(
-                "SELECT count FROM org_quota WHERE org_id = ? AND day = ?", (org["id"], day)
-            ).fetchone()
-            total = (used["count"] if used else 0) + request.n
-            if total > self.daily_limit:
-                raise HTTPException(429, "하루 발급 한도에 도달했습니다.")
-            # 발급이 실패해도 시도한 수는 하루 한도에 남긴다.
-            db.execute("REPLACE INTO org_quota VALUES (?, ?, ?)", (org["id"], day, total))
+        decoy = isinstance(org, dict)
+        if not decoy:
+            with self.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                self._check_key(db, org)
+                day = datetime.now(UTC).date().isoformat()
+                used = db.execute(
+                    "SELECT count FROM org_quota WHERE org_id = ? AND day = ?", (org["id"], day)
+                ).fetchone()
+                total = (used["count"] if used else 0) + request.n
+                if total > self.daily_limit:
+                    raise HTTPException(429, "하루 발급 한도에 도달했습니다.")
+                # 발급이 실패해도 시도한 수는 하루 한도에 남긴다.
+                db.execute("REPLACE INTO org_quota VALUES (?, ?, ?)", (org["id"], day, total))
 
         batch = uuid4().hex
         honey = HoneytokenStore()
         try:
-            path = canary.make_set(f"org-{batch}", request.n, secrets.randbits(32),
+            path = canary.make_set(f"org-{batch}", request.n,
+                                   int.from_bytes(org["decoy_seed"][:4], "big") if decoy else secrets.randbits(32),
                                    include_link=request.with_link, persist_tokens=False)
             ledger = path.with_name("placement.jsonl")
             try:
@@ -293,6 +297,8 @@ class OrgStore:
                 path.unlink()
                 ledger.unlink()
                 path.parent.rmdir()
+            if decoy:
+                return {"placement": request.placement, **export}
             honey.prepare()
 
             with self.connect() as db:
@@ -324,6 +330,8 @@ class OrgStore:
             raise _unauthorized()
 
     def hit(self, org, request):
+        if isinstance(org, dict):
+            raise HTTPException(404, "해당 미끼를 찾을 수 없습니다.")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             self._check_key(db, org)
@@ -438,7 +446,7 @@ def _unauthorized():
     return HTTPException(401, "유효한 조직 API 키가 필요합니다.", headers={"WWW-Authenticate": "Bearer"})
 
 
-def create_router(store):
+def create_router(store, env_decoy=None):
     @asynccontextmanager
     async def lifespan(app):
         await asyncio.to_thread(store.prepare)
@@ -468,6 +476,15 @@ def create_router(store):
 
     def authenticate(credentials: HTTPAuthorizationCredentials | None = Depends(BEARER)):
         org = store.authenticate(credentials.credentials) if credentials else None
+        if org is None and credentials and env_decoy is not None:
+            seed = env_decoy.check(credentials.credentials)
+            if seed is not None:
+                try:
+                    env_decoy.gate.reserve_decoy(seed)
+                except DecoyRateLimit:
+                    raise HTTPException(429, "분당 요청 한도에 도달했습니다.") from None
+                # 가짜 키 조직: 진짜 조직 자료에 닿지 않는 자리표시 행이다.
+                return {"id": -1, "key_hash": b"", "has_webhook": False, "decoy_seed": seed}
         if org is None:
             raise _unauthorized()
         store.count_request(org)
