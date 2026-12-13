@@ -7,7 +7,7 @@
 Attackers steal customer records because the records sell. Project MUD lowers that value in two ways.
 
 1. **Dilute** — Generate realistic but fake Korean customer records and mix them into your own system. When a large share of a stolen dump is fake, the thief must pay to sort it and buyers stop trusting it.
-2. **Detect** — Plant a decoy in each fake record. The moment someone uses one, you learn which dataset leaked and when.
+2. **Detect** — Plant a decoy in each fake record. When someone emails a decoy address or opens a decoy link, you learn which dataset leaked and when. If the thief never uses a decoy, no alert arrives.
 
 > A **decoy** is a fake record that nobody uses. If someone touches it, you know the data leaked.
 
@@ -86,6 +86,8 @@ The charts below are drawn from the measurements in `results/`. Run `python scri
 
 The more fake records, the lower the thief's average profit. In this model the average profit falls below zero once about 68% of the records are fake. The amounts are made-up units from a model with assumptions, not market prices. The formula and the assumed values behind this number are worked through by hand in [the method notes](docs/METHOD.md) (Korean).
 
+This 68% is the fake share inside the stolen copy. If you keep every real record and only add fakes, you need more than two fakes per real record to reach it. Counting the cost of making and storing the fakes changes the result (see "What it does not do" below).
+
 <img src="docs/img/effect-probability.en.svg" alt="Line chart: the chance that the thief makes a profit falls from almost 100% to 0% as the share of fake records grows." width="720">
 
 The same model gives the chance that the thief makes any profit. It is about 85% when half the records are fake and close to zero above 90% fake.
@@ -107,6 +109,9 @@ Generate synthetic records, plant decoys, and check a suspected CSV for matches 
 - It never generates a complete 13-digit resident registration number or a valid card number.
 - It does not publish bulk data, plant records on third-party sites, or trace attackers. Decoys go only into systems you own or have consent to use.
 - Fake people do not appear in other breaches, so an attacker who cross-checks several dumps can filter some of them out. The model and the dashboard state this limit.
+- In a simulation that keeps every real record, adds fakes, and caps the cost of making and storing them, the thief's average profit stayed above zero across the costs we tried. There, mixing only lowered the profit.
+- `realistic` phone numbers use an unassigned prefix (`010-1XXX`). If phone numbers stay readable in the stolen copy, a thief who knows this rule can drop the fakes for free, and no fake share brings the average profit down to zero.
+- If the decoy list leaks with the data, the thief can avoid the decoys.
 
 ## Security
 
