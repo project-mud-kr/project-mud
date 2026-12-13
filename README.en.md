@@ -112,6 +112,7 @@ Generate synthetic records, plant decoys, and check a suspected CSV for matches 
 - In a simulation that keeps every real record, adds fakes, and caps the cost of making and storing them, the thief's average profit stayed above zero across the costs we tried. There, mixing only lowered the profit.
 - `realistic` phone numbers use an unassigned prefix (`010-1XXX`). If phone numbers stay readable in the stolen copy, a thief who knows this rule can drop the fakes for free, and no fake share brings the average profit down to zero.
 - If the decoy list leaks with the data, the thief can avoid the decoys.
+- In the simulation, the mixing setup that lowered the thief's average profit the most at the same cost almost never set off a decoy alert. Lowering the profit and noticing the leak trade off against each other.
 
 ## Security
 
