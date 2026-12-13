@@ -1,6 +1,7 @@
 """가짜 .env 키가 가짜 세션으로만 이어지는지 확인한다."""
 
 import json
+from pathlib import Path
 import secrets
 
 from fastapi import FastAPI
@@ -49,7 +50,7 @@ def test_file_has_no_marker_and_no_real_service_prefix(workdir):
     _, path, values = make_env(workdir)
     assert not path.read_text(encoding="utf-8").startswith("#")
     assert set(values) == set(envdecoy.NAMES)
-    assert all(value.startswith("key_") and not value.lower().startswith(envdecoy.REAL_PREFIXES)
+    assert all(value.startswith("key_") and not envdecoy.REAL_KEY.search(value)
                for value in values.values())
     with pytest.raises(ValueError):
         make_env(workdir, prefix="AKIA")
@@ -114,3 +115,70 @@ def test_cli_writes_file_and_refuses_overwrite(workdir, capsys):
     assert "acme_" not in capsys.readouterr().out
     with pytest.raises(SystemExit):
         honeytoken.main(args)
+
+
+
+def test_general_honeytoken_is_not_a_decoy_key(service):
+    client, instance, store, _ = service
+    _, general = store.issue("canary")
+    response = client.post("/v1/lookup", headers=headers(general), json={"column": "phone", "value": "x"})
+    assert response.status_code == 401 and response.content == b""
+    assert sum(t["detection_count"] for t in store.list_tokens()) == 0
+
+
+def test_env_check_compares_every_stored_digest(workdir, monkeypatch):
+    store, _, values = make_env(workdir)
+    calls = []
+    real = envdecoy.hmac.compare_digest
+    monkeypatch.setattr(envdecoy.hmac, "compare_digest", lambda a, b: calls.append(1) or real(a, b))
+    assert envdecoy.EnvDecoy(store, None).check("unknown") is None
+    assert len(calls) == len(envdecoy.NAMES)
+    assert envdecoy.EnvDecoy(store, None).check(values["DB_PASSWORD"]) is not None
+    assert len(calls) == 2 * len(envdecoy.NAMES)
+
+
+def test_whole_file_is_checked_against_real_formats(workdir):
+    store = honeytoken.HoneytokenStore(workdir / "h.sqlite3")
+    for header in ("AKIAABCDEFGHIJKLMNOP", "token ghp_abc", "line\nsecond"):
+        with pytest.raises(ValueError):
+            envdecoy.write_env(store, workdir / "x.env", header=header)
+    assert not (workdir / "x.env").exists() and store.list_tokens() == []
+    _, path, _ = make_env(workdir)
+    assert not envdecoy.REAL_KEY.search(path.read_text(encoding="utf-8"))
+    assert ".env.decoy" in (Path(__file__).parents[1] / ".gitignore").read_text(encoding="utf-8").splitlines()
+
+
+def org_client(workdir, capsys):
+    store, _, values = make_env(workdir)
+    org_store = org_api.OrgStore()
+    org_store.prepare()
+    gate = Gate(workdir / "gate")
+    app = FastAPI()
+    app.add_exception_handler(web.RequestValidationError, web.validation_error)
+    app.include_router(org_api.create_router(org_store, envdecoy.EnvDecoy(store, gate)))
+    return TestClient(app), org_store, {"Authorization": "Bearer " + values["API_KEY"]}
+
+
+def test_decoy_org_uses_synthetic_domains_only(workdir, capsys, monkeypatch):
+    monkeypatch.setenv("MUD_CANARY_DOMAIN", "operator.example.org")
+    client, _, fake = org_client(workdir, capsys)
+    response = client.post("/api/v1/decoys", headers=fake, json={"placement": "crm", "n": 4, "with_link": True})
+    assert response.status_code == 201
+    text = response.text
+    assert "operator.example.org" not in text and "tokens.example.test" not in text
+    assert all(row["email"].endswith("@" + envdecoy.MAIL_DOMAIN) and row["memo"].startswith(envdecoy.LINK_BASE)
+               for row in response.json()["records"])
+
+
+def test_plain_dict_org_is_not_decoy_and_decoy_report_skips_db(workdir, capsys, monkeypatch):
+    client, org_store, fake = org_client(workdir, capsys)
+    org_store.prepare()
+    plain = {"id": -1, "key_hash": b"", "has_webhook": False, "decoy_seed": bytes(32)}
+    with pytest.raises(org_api.HTTPException) as error:
+        org_store.issue(plain, org_api.Decoys(placement="crm", n=1))
+    assert error.value.status_code == 401
+
+    def fail():
+        raise AssertionError("DB 정리가 호출됨")
+    monkeypatch.setattr(org_store, "purge", fail)
+    assert client.get("/api/v1/incidents/abc/report", headers=fake).status_code == 404

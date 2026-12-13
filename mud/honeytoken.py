@@ -73,12 +73,13 @@ class HoneytokenStore:
             )
             return entry.lastrowid, token
 
-    def record(self, token: str, *, window_seconds: int = DEFAULT_DEDUP_SECONDS) -> bool:
+    def record(self, token: str, *, window_seconds: int = DEFAULT_DEDUP_SECONDS, project: str | None = None) -> bool:
         digest = hmac.digest(get_hmac_key(), token.encode("utf-8"), "sha256")
         if not self.path.is_file():
             return False
         with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-            row = db.execute("SELECT id FROM tokens WHERE digest = ? AND active = 1", (digest,)).fetchone()
+            row = db.execute("SELECT id FROM tokens WHERE digest = ? AND active = 1 AND (? IS NULL OR project = ?)",
+                             (digest, project, project)).fetchone()
         if row is None:
             return False
 
@@ -86,9 +87,8 @@ class HoneytokenStore:
             # 동시에 들어온 요청이 최신 감지를 읽고 갱신하는 순서를 보장한다.
             db.execute("BEGIN IMMEDIATE")
             now = time()
-            row = db.execute(
-                "SELECT id FROM tokens WHERE digest = ? AND active = 1", (digest,)
-            ).fetchone()
+            row = db.execute("SELECT id FROM tokens WHERE digest = ? AND active = 1 AND (? IS NULL OR project = ?)",
+                             (digest, project, project)).fetchone()
             if row is None:
                 return False
             token_id = row["id"]
@@ -110,6 +110,13 @@ class HoneytokenStore:
                 (token_id, now, now, merged),
             )
             return True
+
+    def active_digests(self, project: str) -> list[bytes]:
+        if not self.path.is_file():
+            return []
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            return [row[0] for row in db.execute(
+                "SELECT digest FROM tokens WHERE active = 1 AND project = ?", (project,))]
 
     def prepare(self):
         with self._connect():
@@ -202,7 +209,6 @@ def main(argv=None) -> int:
     env.add_argument("--output", type=Path, default=Path(".env.decoy"))
     env.add_argument("--prefix", default=envdecoy.DEFAULT_PREFIX, help="가짜 키 앞에 붙일 접두사")
     env.add_argument("--header", default="", help="첫 줄에 넣을 주석 (기본: 없음)")
-    env.add_argument("--project", default="env-decoy")
     export = commands.add_parser("export", help="공개 집계 JSON을 저장합니다.")
     export.add_argument("--output", type=Path, default=DEFAULT_EXPORT)
     purge = commands.add_parser("purge", help="보존기간이 지난 감지를 삭제합니다.")
@@ -219,7 +225,7 @@ def main(argv=None) -> int:
                 if not store.revoke(args.id):
                     parser.exit(1, "해당 발급 번호를 찾을 수 없습니다.\n")
             case "env":
-                ids = envdecoy.write_env(store, args.output, args.prefix, args.header, args.project)
+                ids = envdecoy.write_env(store, args.output, args.prefix, args.header)
                 print(json.dumps({"output": str(args.output), "ids": ids}))
             case "list":
                 print(json.dumps(store.list_tokens(), ensure_ascii=False, indent=2))

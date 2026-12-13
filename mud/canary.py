@@ -98,6 +98,7 @@ def _public_base() -> str:
 def make_set(
     placement: str, n: int = 20, seed: int | None = None, *,
     include_link: bool = False, notice: bool = True, style: str = "realistic", persist_tokens: bool = True,
+    domains: tuple[str, ...] | None = None, base: str | None = None,
 ) -> Path:
     """미끼 세트를 만들고 반입할 JSON 파일의 경로를 돌려준다."""
     if type(n) is not int or not 1 <= n <= MAX_RECORDS:
@@ -107,8 +108,9 @@ def make_set(
     if not _PLACEMENT.fullmatch(placement):
         raise ValueError("배치 이름은 영문자나 숫자로 시작하고 영문자·숫자·-·_만 64자까지 씁니다.")
 
-    domains = _domains()
-    base = _public_base() if include_link else None
+    # domains·base를 직접 주면 운영자 설정을 읽지 않는다(가짜 세션 전용 주소용).
+    domains = domains or _domains()
+    base = (base or _public_base()) if include_link else None
     key = get_hmac_key()
     if seed is None:
         seed = int(_digest(key, "canary seed"), 16)

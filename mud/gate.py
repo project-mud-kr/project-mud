@@ -419,6 +419,8 @@ class Gate:
 
     def reserve_decoy(self, seed):
         """가짜 세션 요청 한 번을 분당 한도에 센다."""
+        if type(seed) is not bytes or len(seed) != 32:
+            raise ValueError("가짜 세션의 씨앗을 확인하세요.")
         self._reserve(seed)
 
     def decoy_records(self, seed, n, *, context=b""):

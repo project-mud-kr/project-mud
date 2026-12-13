@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
+from .envdecoy import DecoyOrg
+
 
 FAKE_RECORDS = "이 사건의 미끼 기록은 실존 인물의 정보가 아닌 가상 기록입니다."
 REPORT_GUIDE = (
@@ -170,6 +172,8 @@ def add_routes(router: APIRouter, store, authenticate):
     def report(incident_id: str, response: Response, format: Literal["md", "json"] = "md",
                limit: PageLimit = DEFAULT_PAGE_LIMIT, offset: PageOffset = 0,
                org=Depends(authenticate)):
+        if isinstance(org, DecoyOrg):  # 가짜 키는 DB를 건드리기 전에 없는 사건처럼 답한다.
+            raise HTTPException(404, "사건을 찾을 수 없습니다.")
         cutoff = store.purge()
         with store.connect(read_only=True) as db:
             result = get_report(db, org["id"], incident_id, cutoff, limit, offset)

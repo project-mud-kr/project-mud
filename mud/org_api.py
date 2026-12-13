@@ -31,6 +31,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 
 from . import canary, incident
 from .collector import NetworkDeadline
+from .envdecoy import LINK_BASE, MAIL_DOMAIN, DecoyOrg
 from .gate import DecoyRateLimit
 from .honeytoken import HoneytokenStore, MissingHmacKey, get_hmac_key
 
@@ -263,7 +264,7 @@ class OrgStore:
             db.execute("INSERT INTO org_requests VALUES (?, ?)", (org["id"], now))
 
     def issue(self, org, request):
-        decoy = isinstance(org, dict)
+        decoy = isinstance(org, DecoyOrg)
         if not decoy:
             with self.connect() as db:
                 db.execute("BEGIN IMMEDIATE")
@@ -282,8 +283,9 @@ class OrgStore:
         honey = HoneytokenStore()
         try:
             path = canary.make_set(f"org-{batch}", request.n,
-                                   int.from_bytes(org["decoy_seed"][:4], "big") if decoy else secrets.randbits(32),
-                                   include_link=request.with_link, persist_tokens=False)
+                                   int.from_bytes(org.seed[:4], "big") if decoy else secrets.randbits(32),
+                                   include_link=request.with_link, persist_tokens=False,
+                                   **({"domains": (MAIL_DOMAIN,), "base": LINK_BASE} if decoy else {}))
             ledger = path.with_name("placement.jsonl")
             try:
                 export = json.loads(path.read_text(encoding="utf-8"))
@@ -330,7 +332,7 @@ class OrgStore:
             raise _unauthorized()
 
     def hit(self, org, request):
-        if isinstance(org, dict):
+        if isinstance(org, DecoyOrg):
             raise HTTPException(404, "해당 미끼를 찾을 수 없습니다.")
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -484,7 +486,7 @@ def create_router(store, env_decoy=None):
                 except DecoyRateLimit:
                     raise HTTPException(429, "분당 요청 한도에 도달했습니다.") from None
                 # 가짜 키 조직: 진짜 조직 자료에 닿지 않는 자리표시 행이다.
-                return {"id": -1, "key_hash": b"", "has_webhook": False, "decoy_seed": seed}
+                return DecoyOrg(seed)
         if org is None:
             raise _unauthorized()
         store.count_request(org)

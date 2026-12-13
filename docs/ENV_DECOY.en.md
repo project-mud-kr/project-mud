@@ -35,3 +35,9 @@ A real key is handled as usual. An unknown key that is a registered fake key is 
 - If a fake key is used elsewhere first you get the alert, but an attacker who only uses real keys is not stopped.
 - Alerts merge repeats within 60 seconds into one.
 - The organization API's fake response has the synthetic decoy shape, which differs from the vault service's fake rows.
+- Only tokens made for `.env` decoys go to a decoy session. A general honeytoken gets the usual 401.
+- Decoy and real responses share format and headers, but a comparison can still tell them apart in these cases: the vault service decoy always says "found", even for values that do not exist; over the per-minute limit it returns 429 (the real service switches to deception mode instead), and the organization API returns 404 on `/hits`. A fake key takes longer than the instant 401 for an unknown key.
+- If the source lockout (`--decoy-after-fails`) is on, the vault service gives a decoy session to any key that fails N times, as before, so an unregistered key then gets a decoy response instead of 401. Fake keys do not count as failures.
+- The fields of decoy rows can depend on the vault settings and profile file, so comparing two servers with different settings can reveal them.
+- The organization API decoy uses only the decoy-session mail domain (`decoy-mail.example.test`) and link base. The operator's configured domain and link base never appear.
+- The default output file `.env.decoy` is in `.gitignore`. The file is not written if the header or any value looks like a real service key.
