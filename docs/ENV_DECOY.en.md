@@ -14,6 +14,7 @@ python -m mud.honeytoken env --output .env.decoy --prefix acme_
 - It stops instead of overwriting an existing file.
 - Prefixes that look like real service keys (AWS, GitHub, Stripe, ...) are rejected.
 - Put the file next to your real config (or where old backups and stale configs live). Do not mix it with real keys.
+- Keep real keys out of `.env` files. Inject them as environment variables from your server settings or keep them in a secrets store. If real keys sit in the same file, they are stolen along with the fake ones.
 
 ## Attach to your API
 
