@@ -25,6 +25,7 @@ Each storage place gets its own decoy. When someone emails a decoy address or op
 |---|---|
 | Generator | Korean-style synthetic records (name, phone, email, address, masked resident number, account, password). One million rows in about five seconds. |
 | Decoy records | Fake customers whose email or link reports back when used (honeytokens / canary records). |
+| Fake `.env` keys | Plant fake keys in a config file. Someone who calls your API with a stolen fake key gets only synthetic records, and an alert is logged. | [docs/ENV_DECOY.en.md](docs/ENV_DECOY.en.md) |
 | Organisation API | Issue decoys, receive hit notifications by webhook, export an incident report. Off by default. |
 | Distinguishability test | A classifier two-sample test that measures how well a program can tell fake records apart. |
 | Economics model | Estimates the share of fake records at which stealing stops paying. |
@@ -112,6 +113,9 @@ Generate synthetic records, plant decoys, and check a suspected CSV for matches 
 - In a simulation that keeps every real record, adds fakes, and caps the cost of making and storing them, the thief's average profit stayed above zero across the costs we tried. There, mixing only lowered the profit.
 - `realistic` phone numbers use an unassigned prefix (`010-1XXX`). If phone numbers stay readable in the stolen copy, a thief who knows this rule can drop the fakes for free, and no fake share brings the average profit down to zero.
 - If the decoy list leaks with the data, the thief can avoid the decoys.
+- Ratios for names, regions and ages are example values, not official statistics. Someone who knows the statistics can doubt records whose ratios look off.
+- Amounts and ratios in the effect model depend on assumptions. They are not measured market values.
+- An attacker who can check records against real data (for example through carrier or bank lookups) can tell fake records apart.
 - In the simulation, the mixing setup that lowered the thief's average profit the most at the same cost almost never set off a decoy alert. Lowering the profit and noticing the leak trade off against each other.
 
 ## Security

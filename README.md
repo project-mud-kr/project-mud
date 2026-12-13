@@ -282,7 +282,7 @@ flowchart LR
 | `distinguish` | 분류 프로그램이 두 가짜 묶음을 구별할 수 있는지 시험합니다. |
 | `simulate` | 가짜 비율에 따라 도둑의 이익이 어떻게 바뀌는지 계산합니다. |
 | `bench` | 100만 건을 만들고 검사하는 데 걸린 시간과 메모리를 잽니다. |
-| `honeytoken` | 미끼 주소를 발급·폐기하고 감지 기록을 봅니다. |
+| `honeytoken` | 미끼 주소를 발급·폐기하고 감지 기록을 봅니다. `honeytoken env`는 가짜 `.env` 키 파일을 만듭니다([안내](docs/ENV_DECOY.md)). |
 | `canary` | 미끼 기록을 만들고(`make`), 어디서 샜는지 찾고(`lookup`), 받은 메일 주소를 기록합니다(`hit`). |
 | `notices` | `notices collect`로 KISA 공지와 보도자료를 모읍니다. |
 | `health` | 디스크, 메모리, 결과 파일 갱신 시각을 확인합니다. |

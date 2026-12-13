@@ -17,6 +17,7 @@
 4. 관리자가 직접 열어 본 감지는 오탐으로 표시합니다. Python에서 `from mud.honeytoken import HoneytokenStore`로 불러온 뒤 `HoneytokenStore().mark_false_positive(발급번호)`를 호출합니다.
 5. `python -m mud.honeytoken purge`는 마지막 감지 후 180일이 지난 기록을 지웁니다. 보관 기간은 `--days`로 바꿉니다.
 6. `python -m mud.honeytoken export`는 `results/honeytoken.json`을 새로 씁니다. 이 파일에는 전체 토큰 수, 사용 중인 토큰 수, 감지된 토큰 수, 날짜별 감지 건수만 들어갑니다. 오탐으로 표시한 감지는 빼고 셉니다.
+7. `python -m mud.honeytoken env --output .env.decoy`는 설정 파일에 심을 가짜 키를 만들어 등록합니다. 자세한 내용은 [가짜 `.env` 키](ENV_DECOY.md)에 있습니다.
 
 FastAPI 앱에 `mud.honeytoken_web.router`를 등록하면 `/t/{token}` 주소가 열립니다. 이 저장소의 대시보드 앱에는 이미 등록되어 있습니다.
 서버는 맞는 토큰, 모르는 토큰, 폐기한 토큰에 모두 똑같이 빈 204 응답을 돌려줍니다.
