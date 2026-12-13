@@ -12,7 +12,8 @@ from tempfile import NamedTemporaryFile, TemporaryFile
 import numpy as np
 import polars as pl
 
-from .lite import PHONE_BLOCKS, PHONE_MIDDLES, account_groups, phone_settings
+from .lite import (PHONE_BLOCKS, PHONE_MIDDLES, account_groups, phone_settings, world_identifier,
+                   world_phone_prefixes, world_tables)
 from .storage import CONFIGS, read_json, sha256, write_json
 
 
@@ -122,9 +123,22 @@ def dubeolsik(word):
     return ''.join(keys)
 
 
-def masked_rrn(birth, gender):
+def masked_rrn(birth, gender, *, world=None):
     year = birth.dt.year()
     male = gender == '남'
+    if world is not None:
+        spec = world_identifier(world)
+        codes = spec['codes']
+        digits = birth.dt.strftime(spec['date_format'])
+        code = (
+            pl.when(year.is_between(1900, 1999)).then(gender.replace_strict(codes['1900'], default=None))
+            .when(year.is_between(2000, 2099)).then(gender.replace_strict(codes['2000'], default=None))
+        )
+        weighted_date = sum(digits.str.slice(i, 1).cast(pl.Int32) * weight
+                            for i, weight in enumerate(spec['weights']))
+        code_value = {letter: ord(letter) - ord('A') + 1 for century in codes.values() for letter in century.values()}
+        check = (weighted_date + code.replace_strict(code_value, default=None)) % spec['modulus']
+        return pl.concat_str(digits, pl.lit('/'), code, pl.lit(spec['mask']), check)
     code = (
         pl.when(year.is_between(1900, 1999)).then(pl.when(male).then(pl.lit('1')).otherwise(pl.lit('2')))
         .when(year.is_between(2000, 2099)).then(pl.when(male).then(pl.lit('3')).otherwise(pl.lit('4')))
@@ -184,7 +198,7 @@ def _realistic_passwords(frame, tables, sample, rng, rows, method):
     return frame.with_columns(password=pl.concat_str(initial, password.str.slice(1), suffix))
 
 
-def _realistic_fields(frame, tables, sample, rng, rows, start, seed, method, phone_block):
+def _realistic_fields(frame, tables, sample, rng, rows, start, seed, method, phone_block, world):
     surname = pl.col('_surname').replace_strict(tables['surname_romanization']['values'])
     romanized = tables['given_romanization']['values']
     given = pl.concat_str(pl.col('_first').replace_strict(romanized), pl.col('_last').replace_strict(romanized))
@@ -223,11 +237,15 @@ def _realistic_fields(frame, tables, sample, rng, rows, start, seed, method, pho
         # 이전과 같은 난수를 뽑고 국번만 옮겨 다른 열의 출력은 그대로 둔다.
         low, high = PHONE_MIDDLES[phone_block]
         middle = low + middle % (high - low)
+    prefix = pl.lit('010')
+    if world is not None:
+        prefixes = world_phone_prefixes(world, phone_block)
+        prefix = pl.Series(rng.choice(list(prefixes), rows, p=probabilities(prefixes, method)))
     return frame.with_columns(
         person_id=(pl.int_range(start, start + rows) + person_id_start(seed, method)).cast(pl.String),
         _email_stem=stem,
         _email_local=pl.concat_str(stem, tail),
-        phone=pl.concat_str(pl.lit('010-'), _digits(middle, 4), pl.lit('-'), _digits(pl.col('_phone2'), 4)),
+        phone=pl.concat_str(prefix, _digits(middle, 4), _digits(pl.col('_phone2'), 4), separator='-'),
         account=pl.coalesce(accounts),
     )
 
@@ -249,13 +267,16 @@ def _marked_fields(frame, sample, rng, rows, start, method):
 
 
 def sample_chunk(rows, start, seed, tables, method='weighted', style='realistic', *,
-                 service_domain=None, public_mail_share=None, phone_block=None):
+                 service_domain=None, public_mail_share=None, phone_block=None, world=None):
     if style not in STYLES:
         raise ValueError('생성 형식은 realistic 또는 marked여야 합니다.')
     if style == 'marked' and not set(tables['domains']['values']).issubset(DOMAINS):
         raise ValueError('marked에는 예약된 예시 이메일 도메인만 설정할 수 있습니다.')
+    if world is not None and style != 'realistic':
+        raise ValueError('가상 세계는 realistic 형식에서 사용하세요.')
+    tables = world_tables(tables, world)
     domain, share = email_settings(tables, service_domain=service_domain, public_mail_share=public_mail_share)
-    phone_block = phone_settings(tables, phone_block)
+    phone_block = phone_settings(tables, phone_block, world=world)
     rng = np.random.default_rng(seed)
 
     def sample(key, dtype=str):
@@ -287,13 +308,13 @@ def sample_chunk(rows, start, seed, tables, method='weighted', style='realistic'
         'job_group': sample('jobs'), 'household_size': sample('household_sizes', np.int64),
     })
     if style == 'realistic':
-        frame = _realistic_fields(frame, tables, sample, rng, rows, start, seed, method, phone_block)
+        frame = _realistic_fields(frame, tables, sample, rng, rows, start, seed, method, phone_block, world)
     else:
         frame = _marked_fields(frame, sample, rng, rows, start, method)
     frame = frame.with_columns(order_count=sample('order_counts', np.int64), _category=sample('categories'))
     frame = frame.with_columns(gender=sample('genders'))
     if style == 'realistic':
-        frame = frame.with_columns(rrn_masked=masked_rrn(pl.col('birth_date'), pl.col('gender')))
+        frame = frame.with_columns(rrn_masked=masked_rrn(pl.col('birth_date'), pl.col('gender'), world=world))
         frame = _realistic_passwords(frame, tables, sample, rng, rows, method)
     else:
         frame = frame.with_columns(
@@ -346,8 +367,8 @@ def _write_frame(frame, target, output_format):
 
 
 def _write_chunk(task):
-    index, start, rows, seed, tables, method, style, path = task
-    frame = sample_chunk(rows, start, seed, tables, method, style)
+    index, start, rows, seed, tables, method, style, path, world, block = task
+    frame = sample_chunk(rows, start, seed, tables, method, style, world=world, phone_block=block)
     with NamedTemporaryFile(dir=path.parent, delete=False) as handle:
         temporary = Path(handle.name)
     try:
@@ -361,7 +382,7 @@ def _write_chunk(task):
 
 def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
              output_format='parquet', method='weighted', style='realistic', *,
-             service_domain=None, public_mail_share=None, phone_block=None):
+             service_domain=None, public_mail_share=None, phone_block=None, world=None):
     if not 0 < rows < 100_000_000 or chunk_size < 1 or workers < 1 or seed < 0:
         raise ValueError('행 수는 1~99,999,999이며 청크 크기와 워커는 양수, 시드는 0 이상이어야 합니다.')
     if output_format not in ('parquet', 'csv') or method not in ('weighted', 'uniform'):
@@ -369,9 +390,14 @@ def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
     if style not in STYLES:
         raise ValueError('생성 형식은 realistic 또는 marked여야 합니다.')
     tables, distribution_digest = distribution_snapshot(DISTRIBUTIONS)
+    if world is not None:
+        if style != 'realistic':
+            raise ValueError('가상 세계는 realistic 형식에서 사용하세요.')
+        world, world_digest = distribution_snapshot(world)
+        world_identifier(world)
     domain, share = email_settings(tables, service_domain=service_domain, public_mail_share=public_mail_share)
-    block = phone_settings(tables, phone_block)
-    tables.update(service_domain=domain, public_mail_share=share, phone_block=block)
+    block = phone_settings(tables, phone_block, world=world)
+    tables.update(service_domain=domain, public_mail_share=share)
     as_of = reference_date(tables['as_of'])
     _birth_bounds(as_of, age_ranges(tables['age_bands']['values']), style)
     settings = {'version': MANIFEST_VERSION, 'rows': rows, 'chunk_size': chunk_size, 'seed': seed,
@@ -383,6 +409,8 @@ def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
     # 이전 목록에 대역 표시가 없으면 기존 대역으로 해석한다.
     if style == 'realistic' and block != 'legacy':
         settings['phone_block'] = block
+    if world is not None:
+        settings['world_sha256'] = world_digest
     sizes = chunk_sizes(rows, chunk_size)
     seeds = np.random.SeedSequence(seed).spawn(len(sizes))
     manifest_path = directory / 'manifest.json'
@@ -408,7 +436,7 @@ def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
             entry = manifest['chunks'].get(str(index), {})
             if path.is_file() and entry.get('rows') == count and entry.get('sha256') == sha256(path):
                 continue
-            tasks.append((index, index * chunk_size, count, seeds[index], tables, method, style, path))
+            tasks.append((index, index * chunk_size, count, seeds[index], tables, method, style, path, world, block))
 
         if tasks and workers > 1:
             with mp.get_context('spawn').Pool(min(workers, len(tasks))) as pool:
@@ -424,7 +452,7 @@ def generate(directory, rows=100_000, chunk_size=100_000, seed=141, workers=1,
 
 
 def verify_chunk(path, *, rows, chunk_size, seed, index=0, method='weighted', style='realistic',
-                 service_domain=None, public_mail_share=None, phone_block=None, direct=False):
+                 service_domain=None, public_mail_share=None, phone_block=None, direct=False, world=None):
     """같은 설정으로 파일을 다시 만들고 바이트가 같은지 확인한다."""
     output_format = path.suffix.lower()[1:]
     if output_format not in ('csv', 'parquet') or method not in ('weighted', 'uniform'):
@@ -438,7 +466,7 @@ def verify_chunk(path, *, rows, chunk_size, seed, index=0, method='weighted', st
     draw = seed if direct else np.random.SeedSequence(seed, spawn_key=(index,))
     frame = sample_chunk(min(chunk_size, rows - start), start, draw, tables, method, style,
                          service_domain=service_domain, public_mail_share=public_mail_share,
-                         phone_block=phone_block)
+                         phone_block=phone_block, world=read_json(world) if world is not None else None)
     with TemporaryFile() as regenerated:
         _write_frame(frame, regenerated, output_format)
         regenerated.seek(0)
@@ -462,7 +490,8 @@ def main(argv=None):
     parser.add_argument('--style', choices=STYLES, default='realistic')
     parser.add_argument('--service-domain', help='이메일에 쓸 서비스 도메인')
     parser.add_argument('--public-mail-share', type=float, help='이전 도메인을 쓸 비율 (0~1)')
-    parser.add_argument('--phone-block', choices=PHONE_BLOCKS, help='전화 대역 (기본 offrange, 이전 legacy)')
+    parser.add_argument('--phone-block', help='전화 대역 (기본 offrange/legacy, 가상 세계 real/decoy)')
+    parser.add_argument('--world', type=Path, help='가상 세계 설정 JSON')
     parser.add_argument('--verify', type=Path, help='재생성한 청크와 대조할 CSV 또는 Parquet 파일')
     parser.add_argument('--chunk-index', type=int, default=0, help='대조할 청크 번호 (0부터 시작)')
     parser.add_argument('--direct', action='store_true', help='MCP처럼 시드를 직접 써서 만든 파일 대조')

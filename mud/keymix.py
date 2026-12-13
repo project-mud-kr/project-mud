@@ -17,6 +17,8 @@ import sqlite3
 from struct import Struct
 from time import time_ns
 
+from .lite import WORLD_ID_FULL
+
 
 TAG = 'mud_tag'
 KEY_SIZE = 32
@@ -122,8 +124,12 @@ def _seal_path(store):
 def _check_rrn(fields, row):
     if any(RRN.search(value) for value in row):
         raise ValueError('완성된 주민등록번호 모양이 있는 자료는 저장할 수 없습니다.')
-    if 'rrn_masked' in fields and re.fullmatch(r'[0-9]{6}-?[0-9]{7}', row[fields.index('rrn_masked')]):
-        raise ValueError('주민등록번호의 뒷자리를 가린 자료를 사용하세요.')
+    if 'rrn_masked' in fields:
+        identifier = row[fields.index('rrn_masked')]
+        if re.fullmatch(r'[0-9]{6}-?[0-9]{7}', identifier):
+            raise ValueError('주민등록번호의 뒷자리를 가린 자료를 사용하세요.')
+        if re.fullmatch(WORLD_ID_FULL, identifier):
+            raise ValueError('가상 식별번호의 뒷자리를 가린 자료를 사용하세요.')
 
 
 def _frame_rows(frame, fields):

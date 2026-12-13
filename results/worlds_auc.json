@@ -1,0 +1,72 @@
+{
+  "rows_per_role": 2000,
+  "train_rows_per_role": 1000,
+  "cases": {
+    "default_cross_band": {
+      "real_phone_block": "legacy",
+      "decoy_phone_block": "offrange",
+      "auc": {
+        "person_id": 0.5,
+        "name": 0.5005044999999999,
+        "birth_date": 0.477021,
+        "age": 0.47021250000000003,
+        "sido": 0.4874155,
+        "sigungu": 0.500565,
+        "job_group": 0.5164245,
+        "household_size": 0.5011295,
+        "email": 0.49778150000000004,
+        "phone": 1.0,
+        "account": 0.5140725,
+        "order_count": 0.4929295,
+        "last_order_category": 0.5086755000000001,
+        "gender": 0.52,
+        "rrn_masked": 0.477237,
+        "password": 0.5024975
+      }
+    },
+    "fictional_cross_band": {
+      "real_phone_block": "real",
+      "decoy_phone_block": "decoy",
+      "auc": {
+        "person_id": 0.5,
+        "name": 0.5100665000000001,
+        "birth_date": 0.477021,
+        "age": 0.47021250000000003,
+        "sido": 0.5066605,
+        "sigungu": 0.486124,
+        "job_group": 0.509564,
+        "household_size": 0.502623,
+        "email": 0.4790475,
+        "phone": 1.0,
+        "account": 0.502568,
+        "order_count": 0.502471,
+        "last_order_category": 0.49118699999999993,
+        "gender": 0.4765,
+        "rrn_masked": 0.46668250000000006,
+        "password": 0.48533600000000005
+      }
+    },
+    "fictional_same_band": {
+      "real_phone_block": "real",
+      "decoy_phone_block": "real",
+      "auc": {
+        "person_id": 0.5,
+        "name": 0.5100665000000001,
+        "birth_date": 0.477021,
+        "age": 0.47021250000000003,
+        "sido": 0.5066605,
+        "sigungu": 0.486124,
+        "job_group": 0.509564,
+        "household_size": 0.502623,
+        "email": 0.4790475,
+        "phone": 0.4837185,
+        "account": 0.502568,
+        "order_count": 0.502471,
+        "last_order_category": 0.49118699999999993,
+        "gender": 0.4765,
+        "rrn_masked": 0.46668250000000006,
+        "password": 0.48533600000000005
+      }
+    }
+  }
+}

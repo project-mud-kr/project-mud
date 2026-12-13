@@ -6,7 +6,7 @@ import polars as pl
 from .generator import (DISTRIBUTIONS, DOMAINS, LEGACY_SCHEMA, MANIFEST_VERSION, SCHEMA, STYLES,
                         age_ranges, chunk_path, chunk_sizes, dataset_lock, distribution_snapshot,
                         email_settings, email_stems, masked_rrn, person_id_start, probabilities, reference_date)
-from .lite import account_groups, phone_pattern, phone_settings
+from .lite import WORLD_ID_MASKED, account_groups, phone_pattern, phone_settings, world_tables
 from .storage import read_json, sha256, write_json
 
 
@@ -31,16 +31,17 @@ def _email_domains(tables, style, *, service_domain=None, public_mail_share=None
     return domains
 
 
-def _realistic_checks(tables, first_id, domains=None, *, phone_block=None):
+def _realistic_checks(tables, first_id, domains=None, *, phone_block=None, world=None):
     if domains is None:
         domains = _email_domains(tables, 'realistic')
+    phone_block = phone_block or phone_settings(tables, world=world)
     email = pl.col('email').str.splitn('@', 2)
     local, domain = email.struct.field('field_0'), email.struct.field('field_1')
     stem = local.str.extract(EMAIL_LOCAL_PATTERN, 1)
     tail = local.str.extract(EMAIL_LOCAL_PATTERN, 2)
     name, birth = pl.col('name'), pl.col('birth_date')
     surname = name.str.slice(0, (name.str.len_chars().cast(pl.Int64) - 2).clip(lower_bound=0))
-    surname = surname.replace_strict(tables['surname_romanization']['values'], default=None)
+    romanized_surname = surname.replace_strict(tables['surname_romanization']['values'], default=None)
     romanized = tables['given_romanization']['values']
     given = pl.concat_str(name.str.slice(-2, 1).replace_strict(romanized, default=None),
                           name.str.slice(-1).replace_strict(romanized, default=None))
@@ -50,38 +51,47 @@ def _realistic_checks(tables, first_id, domains=None, *, phone_block=None):
     districts = [f'{region}/{district}' for region, names in tables['sigungu']['values'].items()
                  for district in names]
     orders, category = pl.col('order_count'), pl.col('last_order_category')
-    return {
+    checks = {
         'person_id': ~pl.col('person_id').str.contains(r'^[1-9][0-9]{7,9}$'),
         'person_id_sequence': pl.col('person_id') != (pl.int_range(pl.len()) + first_id).cast(pl.String),
         'email': (stem.is_null() | ~domain.is_in(domains).fill_null(False)
-                  | ~pl.any_horizontal(stem == value for value in email_stems(surname, given)).fill_null(False)),
+                  | ~pl.any_horizontal(stem == value for value in email_stems(romanized_surname, given)).fill_null(False)),
         'email_birth_date': date_tail & ~(tail == birth.dt.strftime('%y')) & ~(tail == birth.dt.strftime('%Y'))
                             & ~(tail == birth.dt.strftime('.%m%d')),
-        'phone': ~pl.col('phone').str.contains('^' + phone_pattern(phone_block or phone_settings(tables)) + '$'),
+        'phone': ~pl.col('phone').str.contains('^' + phone_pattern(phone_block, world=world) + '$'),
         'account': ~pl.col('account').str.contains(r'^(?:' + account_pattern + r')$'),
         'sido_sigungu': ~pl.concat_str('sido', 'sigungu', separator='/').is_in(districts),
         'order_category': (orders < 0) | ((orders == 0) != (category == '없음'))
                           | ((orders > 0) & ~category.is_in(list(tables['categories']['values']))),
     }
+    if world is not None:
+        parts = (surname, name.str.slice(-2, 1), name.str.slice(-1))
+        checks['name'] = ~pl.all_horizontal(
+            part.is_in(list(tables[key]['values']))
+            for part, key in zip(parts, ('surnames', 'first_syllables', 'last_syllables'), strict=True)
+        )
+    return checks
 
 
-def _new_field_checks(style):
+def _new_field_checks(style, *, world=None):
     gender, rrn, password = pl.col('gender'), pl.col('rrn_masked'), pl.col('password')
     checks = {'gender': ~gender.is_in(['남', '여']).fill_null(False)}
     if style == 'marked':
         checks['rrn_masked'] = ~rrn.eq('').fill_null(False)
         checks['password'] = ~password.str.contains(r'^TEST-PW-[0-9]{8}$').fill_null(False)
     else:
+        pattern = r'[0-9]{6}-[1-4]\*{6}' if world is None else WORLD_ID_MASKED
         checks.update(
-            rrn_masked=~rrn.str.contains(r'^[0-9]{6}-[1-4]\*{6}$').fill_null(False),
-            rrn_masked_match=~rrn.eq(masked_rrn(pl.col('birth_date'), gender)).fill_null(False),
+            rrn_masked=~rrn.str.contains(f'^{pattern}$').fill_null(False),
+            rrn_masked_match=~rrn.eq(masked_rrn(pl.col('birth_date'), gender, world=world)).fill_null(False),
             password=~password.str.contains(r'^[A-Za-z0-9!@#]{6,14}$').fill_null(False),
             password_marker=password.str.contains(r'(?i)test|mud'),
         )
     return checks
 
 
-def _chunk_checks(frame, tables, style, method, first_id, as_of, domains=None):
+def _chunk_checks(frame, tables, style, method, first_id, as_of, domains=None, *, world=None, phone_block=None):
+    tables = world_tables(tables, world)
     strings = [pl.col(name) if name != 'email' else pl.col(name).str.splitn('@', 2).struct.field('field_0')
                for name, dtype in frame.schema.items() if dtype == pl.String]
     numeric = [pl.col(name).cast(pl.String) for name, dtype in frame.schema.items() if dtype.is_numeric()]
@@ -106,10 +116,10 @@ def _chunk_checks(frame, tables, style, method, first_id, as_of, domains=None):
     )
     schema = dict(frame.schema)
     if schema == SCHEMA:
-        checks.update(_new_field_checks(style))
+        checks.update(_new_field_checks(style, world=world))
     if schema in (SCHEMA, LEGACY_SCHEMA):
         if style == 'realistic':
-            checks.update(_realistic_checks(tables, first_id, domains))
+            checks.update(_realistic_checks(tables, first_id, domains, phone_block=phone_block, world=world))
         else:
             if domains is None:
                 domains = _email_domains(tables, style)
@@ -137,7 +147,7 @@ def _chi_square(keys, probs, observed, rows):
             'groups': groups}
 
 
-def _inspect(directory):
+def _inspect(directory, world=None):
     manifest = read_json(directory / 'manifest.json')
     settings = manifest['settings']
     rows_expected, size = settings['rows'], settings['chunk_size']
@@ -152,7 +162,13 @@ def _inspect(directory):
         raise ValueError('데이터 목록 설정을 읽을 수 없습니다.')
 
     tables, distribution_digest = distribution_snapshot(DISTRIBUTIONS)
-    tables['phone_block'] = phone_settings(tables, settings.get('phone_block', 'legacy'))
+    world_digest = None
+    if world is not None:
+        world, world_digest = distribution_snapshot(world)
+    if (world_digest != settings.get('world_sha256')
+            or (world is not None and (style != 'realistic' or version != MANIFEST_VERSION))):
+        raise ValueError('데이터 목록에 기록한 가상 세계 설정을 지정하세요.')
+    block = phone_settings(tables, settings.get('phone_block', 'legacy' if world is None else None), world=world)
     # 이메일 설정이 없는 기존 목록에는 이전 도메인만 들어 있다.
     domains = _email_domains(
         tables, style, service_domain=settings.get('service_domain'), public_mail_share=settings.get('public_mail_share', 1),
@@ -165,11 +181,12 @@ def _inspect(directory):
     base_id = 0
     if style == 'realistic':
         base_id = person_id_start(settings['seed'], method)
-        counts.update(dict.fromkeys((*_realistic_checks(tables, base_id, domains), 'marker'), 0))
+        counts.update(dict.fromkeys((*_realistic_checks(world_tables(tables, world), base_id, domains,
+                                                       phone_block=block, world=world), 'marker'), 0))
     else:
         counts['mobile_pattern'] = 0
     if expected_schema == SCHEMA:
-        counts.update(dict.fromkeys(_new_field_checks(style), 0))
+        counts.update(dict.fromkeys(_new_field_checks(style, world=world), 0))
     digest = settings['distribution_sha256']
     compatible_digests = {distribution_digest}
     if version == 1:
@@ -206,7 +223,8 @@ def _inspect(directory):
                 schema_matches = dict(frame.schema) == expected_schema
                 if not schema_matches:
                     violations['schema'] = 1
-                count = _chunk_checks(frame, tables, style, method, base_id + index * size, as_of, domains)
+                count = _chunk_checks(frame, tables, style, method, base_id + index * size, as_of, domains,
+                                      world=world, phone_block=block)
                 violations.update({name: value for name, value in count.items() if value})
                 if schema_matches:
                     parts.append(frame.select(keys))
@@ -229,7 +247,7 @@ def _inspect(directory):
         if duplicate_rates['person_id']['count']:
             counts['duplicate_person_id'] = duplicate_rates['person_id']['count']
 
-    region_table = tables['sido']['values']
+    region_table = world_tables(tables, world)['sido']['values']
     age_table = tables['age_bands']['values']
     age_probabilities = {}
     for (low, high), weight in zip(age_ranges(age_table), probabilities(age_table, method)):
@@ -246,12 +264,12 @@ def _inspect(directory):
             'duplicate_rates': duplicate_rates, 'chi_square': distribution}
 
 
-def validate(directory, output):
+def validate(directory, output, *, world=None):
     try:
         if not directory.is_dir():
             raise ValueError('생성 데이터 폴더를 찾을 수 없습니다.')
         with dataset_lock(directory):
-            report = _inspect(directory)
+            report = _inspect(directory, world)
     except (OSError, ValueError, KeyError, TypeError):
         report = {'passed': False, 'rows': 0, 'violations': {'dataset_error': 1},
                   'error': '데이터 폴더나 생성 목록을 읽을 수 없습니다.'}
