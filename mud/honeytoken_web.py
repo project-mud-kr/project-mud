@@ -12,7 +12,7 @@ from time import monotonic
 
 from fastapi import APIRouter, Request, Response
 
-from .honeytoken import HoneytokenStore, MissingHmacKey, get_hmac_key
+from .honeytoken import Hit, HoneytokenStore, MissingHmacKey, get_hmac_key
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -76,9 +76,13 @@ def _quietly(on_hit, token, ip, user_agent):
         _LOGGER.error("미끼 감지의 뒤처리(증거 기록·알림)에 실패했습니다.")
 
 
-def create_router(store: HoneytokenStore, *, requests_per_minute: int = 30, on_hit=None) -> APIRouter:
+def create_router(store: HoneytokenStore, *, requests_per_minute: int = 30, overflow_per_minute: int = 600,
+                  on_hit=None) -> APIRouter:
     router = APIRouter()
     limiter = _RateLimiter(requests_per_minute)
+    # 주소별 한도를 넘은 요청도 전체 여유분 안에서는 확인한다. 한 주소에서 몰아 연 미끼의 경보가 빠지지 않게 한다.
+    overflow = _RateLimiter(overflow_per_minute)
+    dropped = [0.0]
 
     @router.get("/t/{token}", status_code=204, include_in_schema=False)
     async def detect(token: str, request: Request) -> Response:
@@ -88,12 +92,16 @@ def create_router(store: HoneytokenStore, *, requests_per_minute: int = 30, on_h
 
         delay = None
         try:
-            if not limiter.allow(_client_id(request)):
+            if not limiter.allow(_client_id(request)) and not overflow.allow(""):
+                if monotonic() - dropped[0] >= 60:
+                    dropped[0] = monotonic()
+                    _LOGGER.warning("허니토큰 요청이 한도를 넘어 일부를 확인하지 못했습니다.")
                 return response
             # 저장소 작업과 대기를 함께 시작해 토큰 상태에 따른 응답 시간 차이를 줄인다.
             delay = asyncio.create_task(asyncio.sleep(_RESPONSE_DELAY_SECONDS))
             hit = await asyncio.to_thread(store.record, token)
-            if hit and on_hit is not None:
+            # 묶음 창 안의 반복 감지는 조직 경보를 다시 만들지 않는다.
+            if hit and hit is not Hit.MERGED and on_hit is not None:
                 # 증거 기록과 알림은 응답과 따로 돌린다. 진짜 미끼와 없는 주소의 응답 시간·결과가 같아야 한다.
                 asyncio.get_running_loop().run_in_executor(
                     None, _quietly, on_hit, token, request.client.host if request.client else None,

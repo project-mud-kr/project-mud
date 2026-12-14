@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import closing, contextmanager
+from enum import IntEnum
 import hmac
 import json
 import os
@@ -15,6 +16,12 @@ from time import time
 DEFAULT_DB = Path("data/honeytoken.sqlite3")
 DEFAULT_EXPORT = Path("results/honeytoken.json")
 DEFAULT_DEDUP_SECONDS = 60
+
+
+class Hit(IntEnum):
+    """record()의 참 값. MERGED는 묶음 창 안의 반복 감지다."""
+    MERGED = 1
+    NEW = 2
 DEFAULT_RETENTION_DAYS = 180
 
 _SCHEMA = """
@@ -109,7 +116,7 @@ class HoneytokenStore:
                 """,
                 (token_id, now, now, merged),
             )
-            return True
+            return Hit.MERGED if merged else Hit.NEW
 
     def active_digests(self, project: str) -> list[bytes]:
         if not self.path.is_file():

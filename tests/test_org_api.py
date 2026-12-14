@@ -319,3 +319,17 @@ def test_webhook_queue_is_bounded_and_total_deadline_covers_dns(capsys, monkeypa
         finally:
             finish_dns.set()
 
+
+
+def test_new_batch_avoids_emails_issued_earlier(capsys, monkeypatch):
+    # 같은 씨앗이면 같은 이메일이 나온다. 예전에는 UNIQUE 충돌로 두 번째 발급이 503이었다.
+    monkeypatch.setattr(org_api.secrets, "randbits", lambda bits: 7)
+    store = org_api.OrgStore()
+    alpha, _ = add_org(store, capsys, "alpha")
+    with make_client(store) as client:
+        request = {"placement": "crm", "n": 5}
+        first = client.post("/api/v1/decoys", headers=alpha, json=request)
+        second = client.post("/api/v1/decoys", headers=alpha, json=request)
+        assert first.status_code == second.status_code == 201, second.text
+        emails = [row["email"] for result in (first, second) for row in result.json()["records"]]
+        assert len(set(emails)) == 10

@@ -56,9 +56,9 @@ def test_lifecycle(store, tmp_path, monkeypatch):
         "false_positive_count": 0,
     }]
 
-    assert store.record(token)
+    assert store.record(token) is honeytoken.Hit.NEW
     now += 59
-    assert store.record(token)
+    assert store.record(token) is honeytoken.Hit.MERGED
     entry = store.list_tokens()[0]
     assert (entry["first_seen"], entry["last_seen"], entry["detection_count"]) == (first, now, 1)
 
@@ -163,7 +163,7 @@ def test_router_rate_limit_and_length(store, monkeypatch):
     _, first_token = store.issue("첫 번째")
     _, second_token = store.issue("두 번째")
     app = fastapi.FastAPI()
-    app.include_router(honeytoken_web.create_router(store, requests_per_minute=1))
+    app.include_router(honeytoken_web.create_router(store, requests_per_minute=1, overflow_per_minute=0))
     with TestClient(app) as client:
         assert client.get(f"/t/{'x' * 129}").status_code == 204
         assert client.get(f"/t/{first_token}").status_code == 204
@@ -172,3 +172,28 @@ def test_router_rate_limit_and_length(store, monkeypatch):
         now += 60
         assert client.get(f"/t/{second_token}").status_code == 204
     assert [entry["detection_count"] for entry in store.list_tokens()] == [1, 1]
+
+
+def test_overflow_budget_and_repeat_merging(store):
+    from time import sleep
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from mud import honeytoken_web
+
+    alerts = []
+    app = FastAPI()
+    app.include_router(honeytoken_web.create_router(
+        store, requests_per_minute=1, overflow_per_minute=2, on_hit=lambda token, **_: alerts.append(token)))
+    tokens = [store.issue("테스트")[1] for _ in range(4)]
+    with TestClient(app) as client:
+        for token in tokens:
+            assert client.get(f"/t/{token}").status_code == 204
+    # 주소별 한도 1건과 전체 여유분 2건까지 확인하고 넷째는 버린다.
+    assert [entry["detection_count"] for entry in store.list_tokens()].count(1) == 3
+    assert store.record(tokens[0]) is honeytoken.Hit.MERGED
+    for _ in range(50):
+        if len(alerts) == 3:
+            break
+        sleep(0.02)
+    assert sorted(alerts) == sorted(tokens[:3])

@@ -50,10 +50,13 @@ def _email_digest(key: bytes, address: str) -> str:
     return _digest(key, f"canary email\0{address}")
 
 
-def _available_email(key, local, domain, used, birth_date):
+def _available_email(key, local, domain, used, birth_date, taken=None):
+    def free(address, digest):
+        return digest not in used and not (taken and taken(address))
+
     address = f"{local}@{domain}"
     digest = _email_digest(key, address)
-    if digest not in used:
+    if free(address, digest):
         return address, digest
     if birth_date is not None:
         # 일반 생성기와 같은 다섯 가지 꼬리 안에서 빈 주소를 찾는다.
@@ -67,7 +70,7 @@ def _available_email(key, local, domain, used, birth_date):
             for candidate in candidates:
                 address = f"{stem}{candidate}@{domain}"
                 digest = _email_digest(key, address)
-                if digest not in used:
+                if free(address, digest):
                     return address, digest
     raise ValueError("미끼 이메일에 쓸 빈 주소를 찾지 못했습니다.")
 
@@ -98,9 +101,12 @@ def _public_base() -> str:
 def make_set(
     placement: str, n: int = 20, seed: int | None = None, *,
     include_link: bool = False, notice: bool = True, style: str = "realistic", persist_tokens: bool = True,
-    domains: tuple[str, ...] | None = None, base: str | None = None,
+    domains: tuple[str, ...] | None = None, base: str | None = None, taken=None,
 ) -> Path:
-    """미끼 세트를 만들고 반입할 JSON 파일의 경로를 돌려준다."""
+    """미끼 세트를 만들고 반입할 JSON 파일의 경로를 돌려준다.
+
+    taken(address)이 참인 주소는 다른 저장소에서 이미 쓴 것으로 보고 피한다.
+    """
     if type(n) is not int or not 1 <= n <= MAX_RECORDS:
         raise ValueError(f"건수는 1~{MAX_RECORDS}여야 합니다.")
     if seed is not None and (type(seed) is not int or seed < 0):
@@ -138,7 +144,7 @@ def make_set(
                 local = row["email"].split("@", 1)[0] if style == "realistic" else _email_id(token_hash)
                 birth_date = row["birth_date"]
                 address, digest = _available_email(
-                    key, local, _RANDOM.choice(domains), used, birth_date if style == "realistic" else None
+                    key, local, _RANDOM.choice(domains), used, birth_date if style == "realistic" else None, taken
                 )
                 used.add(digest)
                 email_hashes[digest] = token_hash

@@ -281,10 +281,19 @@ class OrgStore:
 
         batch = uuid4().hex
         honey = HoneytokenStore()
+        taken = None
+        if not decoy:
+            # 이미 발급한 이메일과 겹치면 UNIQUE 제약으로 발급 전체가 실패하므로 미리 피한다.
+            # ponytail: 발급 사이 경쟁은 여전히 503이 될 수 있음. 자주 나면 재시도 추가.
+            with self.connect(read_only=True) as db:
+                issued = {row[0] for row in db.execute("SELECT email_hash FROM org_decoys")}
+
+            def taken(address):
+                return _digest(address.lower()) in issued
         try:
             path = canary.make_set(f"org-{batch}", request.n,
                                    int.from_bytes(org.seed[:4], "big") if decoy else secrets.randbits(32),
-                                   include_link=request.with_link, persist_tokens=False,
+                                   include_link=request.with_link, persist_tokens=False, taken=taken,
                                    **({"domains": (MAIL_DOMAIN,), "base": LINK_BASE} if decoy else {}))
             ledger = path.with_name("placement.jsonl")
             try:
